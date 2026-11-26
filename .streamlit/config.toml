@@ -1,1 +1,6 @@
-
+[theme]
+primaryColor = "#0097b2"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F8FA"
+textColor = "#1E293B"
+font = "sans serif"
