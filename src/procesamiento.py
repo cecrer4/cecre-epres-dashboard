@@ -4,156 +4,196 @@ import re
 import numpy as np
 import pandas as pd
 
-from src.config import ESCALA_SOLVENCIA, ESCALA_VULNERABILIDAD, ORDEN_EDICIONES
+from src.config import ESCALA_SOLVENCIA, ESCALA_VULNERABILIDAD
+
+ORDEN_EDICIONES = ["A-24", "B-24", "C-25", "D-25", "A-26", "B-26"]
+
+MES_CAMPO_EDICION = {
+    "A-24": "202404",
+    "B-24": "202408",
+    "C-25": "202504",
+    "D-25": "202510",
+    "A-26": "202602",
+    "B-26": "202608",
+}
+
+PERIODO_BASE_CONSTANTE = "202610"
 
 
-def _tramo_a_numero(val) -> float:
-    if val is None or (isinstance(val, float) and np.isnan(val)):
-        return np.nan
-    if isinstance(val, (int, float, np.number)):
-        return float(val)
-    s = str(val).strip().replace("$", "").replace(".", "").replace(",", ".")
-    nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", s)]
-    if not nums:
-        return np.nan
-    return (nums[0] + nums[1]) / 2.0 if len(nums) >= 2 else nums[0]
-
-
-def _es_si(serie: pd.Series) -> pd.Series:
-    num = pd.to_numeric(serie, errors="coerce")
-    txt = serie.astype(str).str.strip().str.lower()
-    si_txt = txt.isin({"si", "sí", "s", "1", "true", "verdadero"}) | (
-        txt.str.match(r"^\d+$") & (txt != "0")
+def _es_afirmativo(serie: pd.Series) -> pd.Series:
+    return (
+        serie.astype(str)
+        .str.strip()
+        .str.lower()
+        .isin({"si", "sí", "s", "1", "true", "yes"})
     )
-    return pd.Series(np.where(num.notna(), (num > 0).astype(float), si_txt.astype(float)), index=serie.index)
 
 
-def _es_no(serie: pd.Series) -> pd.Series:
-    num = pd.to_numeric(serie, errors="coerce")
-    txt = serie.astype(str).str.strip().str.lower()
-    no_txt = txt.isin({"no", "n", "0", "false", "falso"})
-    return pd.Series(np.where(num.notna(), (num == 0).astype(float), no_txt.astype(float)), index=serie.index)
+def _es_negativo(serie: pd.Series) -> pd.Series:
+    return (
+        serie.astype(str)
+        .str.strip()
+        .str.lower()
+        .isin({"no", "n", "0", "false"})
+    )
 
 
-def procesar_base_epres(df_raw: pd.DataFrame, df_ipc: pd.DataFrame | None = None) -> tuple[pd.DataFrame, dict]:
-    if df_raw is None or df_raw.empty:
-        return pd.DataFrame(), {"periodo_base_txt": "Sin base", "registros": 0}
+def imputar_tramo_ingreso(serie: pd.Series) -> pd.Series:
+    def _parsear(val) -> float:
+        if val is None or pd.isna(val):
+            return np.nan
+        if isinstance(val, (int, float, np.number)):
+            return float(val)
+        txt = str(val).strip()
+        if not txt or txt.lower() in {"nc", "ns/nc", "nan", "none", "no contesta", "no sabe"}:
+            return np.nan
+        if "sin ingreso" in txt.lower():
+            return 0.0
 
+        limpio = txt.replace(".", "").replace(",", ".")
+        nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", limpio)]
+        if not nums:
+            return np.nan
+
+        low = txt.lower()
+        if "menos de" in low or "hasta" in low or "<" in low:
+            return 0.5 * nums[0]
+        if "más de" in low or "mas de" in low or ">" in low or "o más" in low or "o mas" in low:
+            return 1.25 * nums[-1]
+        if len(nums) >= 2:
+            return 0.5 * (nums[0] + nums[1])
+        return nums[0]
+
+    return serie.map(_parsear)
+
+
+def deflactar_ingresos_constantes(df: pd.DataFrame, df_ipc: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    if df_ipc is None or df_ipc.empty:
+        raise RuntimeError("La serie del IPC está vacía: no se pueden expresar los ingresos en precios constantes.")
+
+    serie_ipc = (
+        df_ipc.assign(periodo=df_ipc["periodo"].astype(str).str.strip())
+        .dropna(subset=["ipc"])
+        .drop_duplicates("periodo")
+        .set_index("periodo")["ipc"]
+        .astype(float)
+    )
+
+    if PERIODO_BASE_CONSTANTE in serie_ipc.index:
+        ipc_base = float(serie_ipc.loc[PERIODO_BASE_CONSTANTE])
+        periodo_base_txt = "Octubre 2026 (202610)"
+    else:
+        periodo_base_txt = str(serie_ipc.index.max())
+        ipc_base = float(serie_ipc.loc[periodo_base_txt])
+
+    if ipc_base <= 0:
+        raise RuntimeError("El índice IPC base debe ser mayor a cero.")
+
+    out = df.copy()
+    out["_periodo_campo"] = out["Edicion_Cat"].astype(str).map(MES_CAMPO_EDICION)
+    out["_ipc_edicion"] = out["_periodo_campo"].map(serie_ipc)
+
+    if out["_ipc_edicion"].isna().any():
+        faltantes = sorted(out.loc[out["_ipc_edicion"].isna(), "Edicion_Cat"].astype(str).unique().tolist())
+        raise RuntimeError(f"Faltan valores de IPC en la serie para las ediciones: {faltantes}")
+
+    out["_factor_deflactor"] = ipc_base / out["_ipc_edicion"].astype(float)
+    out["Ing_Fam_Real"] = out["Ing_Fam_Nominal"] * out["_factor_deflactor"]
+    out["Ing_Ind_Real"] = out["Ing_Ind_Nominal"] * out["_factor_deflactor"]
+
+    meta_ipc = {
+        "precios_constantes": True,
+        "base_monetaria": periodo_base_txt,
+        "ipc_base": ipc_base,
+        "fuente_ipc": "IPC Región Pampeana - INDEC",
+    }
+    return out.drop(columns=["_periodo_campo", "_ipc_edicion", "_factor_deflactor"]), meta_ipc
+
+
+def procesar_base_epres(df_raw: pd.DataFrame, df_ipc: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     df = df_raw.copy()
 
-    # 1. Edición
-    col_ed = "Edicion" if "Edicion" in df.columns else ("Edicion_Cat" if "Edicion_Cat" in df.columns else None)
-    df["Edicion_Cat"] = df[col_ed].astype(str).str.strip() if col_ed else "B-26"
-    presentes = [e for e in ORDEN_EDICIONES if e in set(df["Edicion_Cat"].dropna())]
-    extras = [e for e in df["Edicion_Cat"].dropna().unique() if e not in ORDEN_EDICIONES]
-    orden_final = presentes + sorted(extras)
-    df["Edicion_Cat"] = pd.Categorical(df["Edicion_Cat"], categories=orden_final, ordered=True)
+    col_ed = "Edicion" if "Edicion" in df.columns else "Edicion_Cat"
+    ediciones_presentes = [e for e in ORDEN_EDICIONES if e in df[col_ed].astype(str).unique()]
+    otras = [e for e in df[col_ed].dropna().astype(str).unique() if e not in ediciones_presentes]
+    categorias_ed = ediciones_presentes + sorted(otras)
+    df["Edicion_Cat"] = pd.Categorical(df[col_ed].astype(str), categories=categorias_ed, ordered=True)
 
-    # 2. Filtros demográficos
-    df["EdadEncIntervalo"] = (
-        df["EdadEncIntervalo"].astype(str).str.strip() if "EdadEncIntervalo" in df.columns else "General"
-    )
-    df["s1p2_GeneroEnc"] = (
-        df["s1p2_GeneroEnc"].astype(str).str.strip() if "s1p2_GeneroEnc" in df.columns else "General"
-    )
+    for col_p in ["PONDH", "PONDPGE"]:
+        if col_p in df.columns:
+            df[col_p] = pd.to_numeric(df[col_p], errors="coerce").fillna(1.0)
+        else:
+            df[col_p] = 1.0
 
-    # 3. Ponderador
-    df["PONDH"] = pd.to_numeric(df["PONDH"], errors="coerce").fillna(1.0) if "PONDH" in df.columns else 1.0
-
-    # 4. Ingresos nominales y deflactados por IPC
-    ing_fam = (
-        df["s4p14_IngresoFamiliar"].map(_tramo_a_numero)
+    # 1. Ingresos nominales imputados y deflactados obligatoriamente
+    df["Ing_Fam_Nominal"] = (
+        imputar_tramo_ingreso(df["s4p14_IngresoFamiliar"])
         if "s4p14_IngresoFamiliar" in df.columns
-        else pd.Series(np.nan, index=df.index)
+        else np.nan
     )
-    ing_ind = (
-        df["s4p15_IngresoIndividual"].map(_tramo_a_numero)
+    df["Ing_Ind_Nominal"] = (
+        imputar_tramo_ingreso(df["s4p15_IngresoIndividual"])
         if "s4p15_IngresoIndividual" in df.columns
-        else pd.Series(np.nan, index=df.index)
+        else np.nan
+    )
+    df, meta_ipc = deflactar_ingresos_constantes(df, df_ipc)
+
+    # 2. Indicador 1: Vulnerabilidad Económica (0 a 8)
+    if "Ind_Vulnerabilidad_Eco" in df.columns:
+        df["Vuln_Eco_Pond"] = pd.to_numeric(df["Ind_Vulnerabilidad_Eco"], errors="coerce").fillna(0.0)
+    else:
+        insuf = pd.Series(0.0, index=df.index)
+        if "s4p4_CapacidadAhorro" in df.columns:
+            txt_ah = df["s4p4_CapacidadAhorro"].astype(str).str.lower()
+            insuf = np.where(txt_ah.str.contains("no les alcanza|dificultad", na=False), 1.0, 0.0)
+
+        hambre = (
+            np.where(_es_afirmativo(df["s4p5_Hambre"]), 2.0, 0.0)
+            if "s4p5_Hambre" in df.columns
+            else 0.0
+        )
+
+        cols_asist = [c for c in df.columns if c.startswith("s4p2_")]
+        asist = sum(_es_afirmativo(df[c]).astype(float) for c in cols_asist) if cols_asist else 0.0
+        df["Vuln_Eco_Pond"] = (pd.Series(insuf, index=df.index) + hambre + asist).clip(0, ESCALA_VULNERABILIDAD)
+
+    df["Estrato_Vulnerabilidad"] = pd.cut(
+        df["Vuln_Eco_Pond"],
+        bins=[-0.1, 0.5, 2.5, float(ESCALA_VULNERABILIDAD) + 1],
+        labels=["Sin vulnerabilidad (0)", "Vulnerabilidad moderada (1–2)", f"Vulnerabilidad alta (3–{ESCALA_VULNERABILIDAD})"],
     )
 
-    factor_ipc = 1.0
-    periodo_base_txt = str(orden_final[-1]) if orden_final else "Actual"
-    if df_ipc is not None and not df_ipc.empty and {"Periodo", "IPC"}.issubset(df_ipc.columns):
-        ipc_ord = df_ipc.sort_values("Periodo")
-        ultimo_ipc = float(ipc_ord["IPC"].iloc[-1])
-        primer_ipc = float(ipc_ord["IPC"].iloc[0])
-        if primer_ipc > 0:
-            factor_ipc = ultimo_ipc / primer_ipc
-        periodo_base_txt = f"{periodo_base_txt} (IPC {int(ipc_ord['Periodo'].iloc[-1])})"
+    # 3. Indicador 2: Solvencia del Hogar (0 a 16)
+    if "Ind_Solvencia_Hogar" in df.columns:
+        df["Solvencia_Pond"] = pd.to_numeric(df["Ind_Solvencia_Hogar"], errors="coerce").fillna(0.0)
+    else:
+        cols_equip = [c for c in df.columns if c.startswith("s4p10_")]
+        equip = sum(_es_afirmativo(df[c]).astype(float) for c in cols_equip) if cols_equip else 0.0
+        auto = _es_afirmativo(df["s4p11_Auto"]).astype(float) if "s4p11_Auto" in df.columns else 0.0
+        dom = (
+            _es_afirmativo(df["s4p13_personalDomestico"]).astype(float)
+            if "s4p13_personalDomestico" in df.columns
+            else 0.0
+        )
+        cols_ajuste = [
+            c
+            for c in ["s4p3_Descapitalización", "s4p3_Refinanciamiento", "s4p3_Endeudamiento"]
+            if c in df.columns
+        ]
+        sin_ajuste = sum(_es_negativo(df[c]).astype(float) for c in cols_ajuste) if cols_ajuste else 0.0
+        df["Solvencia_Pond"] = (equip + auto + dom + sin_ajuste).clip(0, ESCALA_SOLVENCIA)
 
-    df["Ing_Fam_Real"] = (ing_fam * factor_ipc).fillna(0.0)
-    df["Ing_Ind_Real"] = (ing_ind * factor_ipc).fillna(0.0)
-
-    # 5. Indicador 1: Vulnerabilidad económica (0–8) según hoja "Indicadores"
-    cols_ayuda = [
-        "s4p2_PlanNacional",
-        "s4p2_PlanProvincial",
-        "s4p2_PlanMunicipal",
-        "s4p2_PlanOtro",
-        "s4p2_AyudaAllegados",
-    ]
-    vuln = pd.Series(0.0, index=df.index)
-    for c in cols_ayuda:
-        if c in df.columns:
-            vuln += _es_si(df[c])
-
-    if "s4p4_CapacidadAhorro_no les alcanza y tienen dificultades" in df.columns:
-        vuln += _es_si(df["s4p4_CapacidadAhorro_no les alcanza y tienen dificultades"])
-    elif "s4p4_CapacidadAhorro" in df.columns:
-        vuln += df["s4p4_CapacidadAhorro"].astype(str).str.lower().str.contains("no les alcanza", na=False).astype(float)
-
-    if "s4p5_Hambre" in df.columns:
-        vuln += 2.0 * _es_si(df["s4p5_Hambre"])
-
-    df["Vuln_Eco_Pond"] = vuln.clip(0, ESCALA_VULNERABILIDAD)
-
-    # 6. Indicador 2: Solvencia del hogar (0–16) según hoja "Indicadores"
-    cols_posesiones = [
-        "s4p10_TV",
-        "s4p10_Lavarropas",
-        "s4p10_Lavavajillas",
-        "s4p10_Microondas",
-        "s4p10_Aire",
-        "s4p10_Freezer",
-        "s4p10_Alarma",
-        "s4p10_Internet",
-        "s4p10_motoElectrica",
-        "s4p10_autoElectrico",
-        "s4p10_monoElectrico",
-        "s4p11_Auto",
-        "s4p13_personalDomestico",
-    ]
-    cols_no_crisis = [
-        "s4p3_Descapitalización",
-        "s4p3_Refinanciamiento",
-        "s4p3_Endeudamiento",
-    ]
-    solv = pd.Series(0.0, index=df.index)
-    for c in cols_posesiones:
-        if c in df.columns:
-            solv += _es_si(df[c])
-    for c in cols_no_crisis:
-        if c in df.columns:
-            solv += _es_no(df[c])
-
-    df["Solvencia_Pond"] = solv.clip(0, ESCALA_SOLVENCIA)
-
-    # 7. Estratos de solvencia (sobre escala 0–16)
     df["Estrato_Solvencia"] = pd.cut(
         df["Solvencia_Pond"],
-        bins=[-0.01, 6.0, 11.0, float(ESCALA_SOLVENCIA) + 0.01],
-        labels=[
-            "Solvencia baja (0–6)",
-            "Solvencia media (7–11)",
-            f"Solvencia alta (12–{ESCALA_SOLVENCIA})",
-        ],
-    ).astype(str)
+        bins=[-0.1, 6.5, 11.5, float(ESCALA_SOLVENCIA) + 1],
+        labels=["Solvencia baja (0–6)", "Solvencia media (7–11)", f"Solvencia alta (12–{ESCALA_SOLVENCIA})"],
+    )
 
     meta = {
-        "periodo_base_txt": periodo_base_txt,
-        "factor_ipc": factor_ipc,
-        "registros": len(df),
-        "ediciones": orden_final,
+        **meta_ipc,
+        "registros": int(len(df)),
+        "ediciones": categorias_ed,
+        "escala_vuln": ESCALA_VULNERABILIDAD,
+        "escala_solv": ESCALA_SOLVENCIA,
     }
     return df, meta
