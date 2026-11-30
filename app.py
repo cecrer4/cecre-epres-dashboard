@@ -1,289 +1,188 @@
-import base64
+"""Estilo institucional CeCRE: formato numérico es-AR, CSS y estilo unificado de gráficos Plotly."""
+from __future__ import annotations
+
+import re
+
+import pandas as pd
 import streamlit as st
 
-from src.api_indec import obtener_serie_ipc
-from src.config import ORDEN_EDICIONES, PALETA_CECRE
-from src.drive_connector import (
-    cargar_excel_desde_carpeta_drive,
-    cargar_ultimo_pdf_desde_carpeta_drive,
-)
-from src.graficos import (
-    grafico_apilado_niveles,
-    grafico_barras_horizontales,
-    grafico_barras_indicador,
-    grafico_clase_social,
-    grafico_evolucion_multiserie,
-    grafico_linea_ingresos,
-)
-from src.metricas_eda import (
-    auditar_no_respuesta,
-    calcular_fuentes_y_ajuste,
-    construir_tabulado,
-    distribucion_niveles_por_edicion,
-)
-from src.procesamiento import procesar_base_epres
+# ---------------------------------------------------------------------------
+# Constantes de indicadores (UNA sola fuente de verdad para app e informe)
+# ---------------------------------------------------------------------------
+ESCALA_VULNERABILIDAD = 8
+# Cuando procesamiento.py pase a calcular la solvencia sobre 16 puntos, cambiar a 16.
+ESCALA_SOLVENCIA = 13
 
-st.set_page_config(
-    page_title="Monitor Socioeconómico EPRES — CeCRE",
-    page_icon="📊",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+PALETA = {
+    "turquesa": "#0097b2",
+    "esmeralda": "#01a587",
+    "azul": "#1950a3",
+    "lima": "#8fc256",
+    "acero": "#5c8cab",
+    "verde": "#69b42d",
+}
+TEXTO = "#0F172A"
+TEXTO_SUAVE = "#64748B"
+BORDE = "#E2E8F0"
 
-st.markdown(
-    f"""
-    <style>
-    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&display=swap');
-    html, body, [class*="css"] {{
-        font-family: 'Noto Sans', sans-serif;
-    }}
-    .banner-cecre {{
-        background: linear-gradient(90deg, {PALETA_CECRE["azul"]} 0%, {PALETA_CECRE["turquesa"]} 100%);
-        padding: 1.25rem 1.6rem;
-        border-radius: 10px;
-        color: white;
-        margin-bottom: 1.2rem;
-    }}
-    .banner-cecre h1 {{
-        margin: 0;
-        font-size: 1.55rem;
-        font-weight: 700;
-        color: white;
-    }}
-    .banner-cecre p {{
-        margin: 0.25rem 0 0 0;
-        font-size: 0.92rem;
-        opacity: 0.92;
-    }}
-    div[data-testid="stMetric"] {{
-        background-color: {PALETA_CECRE["fondo_card"]};
-        border-left: 4px solid {PALETA_CECRE["turquesa"]};
-        padding: 0.85rem 1rem;
-        border-radius: 8px;
-    }}
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+RENOMBRES = {
+    "Edicion_Cat": "Edición",
+    "Edicion": "Edición",
+    "s1p2_GeneroEnc": "Género",
+    "Tramo_Etario": "Tramo etario",
+    "s4p8_Clase": "Clase autopercibida",
+    "Ing_Fam_Med_Pond": "Ing. familiar mediano real ($)",
+    "Ing_Ind_Med_Pond": "Ing. individual mediano real ($)",
+    "Vuln_Eco_Pond": f"Vulnerabilidad (0–{ESCALA_VULNERABILIDAD})",
+    "Solvencia_Pond": f"Solvencia (0–{ESCALA_SOLVENCIA})",
+}
 
 
-@st.cache_data(ttl=3600)
-def obtener_datos_procesados():
-    df_raw, nombre_excel = cargar_excel_desde_carpeta_drive()
-    df_ipc = obtener_serie_ipc()
-    df_proc, meta = procesar_base_epres(df_raw, df_ipc)
-    meta["archivo_excel"] = nombre_excel
-    return df_proc, meta
+# ---------------------------------------------------------------------------
+# Formato numérico: "." miles, "," decimales
+# ---------------------------------------------------------------------------
+def _swap(s: str) -> str:
+    return s.replace(",", "§").replace(".", ",").replace("§", ".")
 
 
-df_full, meta = obtener_datos_procesados()
+def fmt_num(x, dec: int = 0, prefix: str = "", suffix: str = "") -> str:
+    if x is None or pd.isna(x):
+        return "—"
+    return f"{prefix}{_swap(f'{x:,.{dec}f}')}{suffix}"
 
-with st.sidebar:
-    st.markdown("### Centro Coordinador Regional de Estadística")
-    st.caption("Consejo Económico y Social de Río Cuarto")
-    st.divider()
 
-    if st.button("Actualizar datos", use_container_width=True):
-        st.cache_data.clear()
-        st.rerun()
+def fmt_pct(x, dec: int = 1) -> str:
+    return fmt_num(x, dec, suffix="%")
 
-    ediciones_disp = [e for e in ORDEN_EDICIONES if e in df_full["Edicion"].unique()]
-    sel_ediciones = st.multiselect("Ediciones EPRES", options=ediciones_disp, default=ediciones_disp)
 
-    generos_disp = sorted(df_full["s1p2_GeneroEnc"].dropna().unique().tolist())
-    sel_generos = st.multiselect("Género", options=generos_disp, default=generos_disp)
+def fmt_signed(x, dec: int = 1, suffix: str = "") -> str:
+    if x is None or pd.isna(x):
+        return "—"
+    return _swap(f"{x:+,.{dec}f}") + suffix
 
-    tramos_disp = ["15–29", "30–44", "45–59", "60+"]
-    sel_tramos = st.multiselect("Tramo etario", options=tramos_disp, default=tramos_disp)
 
-    st.divider()
-    st.caption(f"Archivo origen: **{meta['archivo_excel']}**")
-    st.caption(f"Base monetaria: **{meta['periodo_base_txt']}**")
-    st.caption(f"Registros totales: **{meta['n_total']:,}**")
+def niveles_ordenados(serie: pd.Series) -> list[str]:
+    """Niveles tipo 'Solvencia baja (0–5)' ordenados por el primer número entre paréntesis."""
+    vals = [str(v) for v in pd.Series(serie).dropna().unique() if re.search(r"\(\d+", str(v))]
+    return sorted(vals, key=lambda s: int(re.search(r"\((\d+)", s).group(1)))
 
-df = df_full[
-    df_full["Edicion"].isin(sel_ediciones)
-    & df_full["s1p2_GeneroEnc"].isin(sel_generos)
-    & df_full["Tramo_Etario"].astype(str).isin(sel_tramos)
-].copy()
 
-if df.empty:
-    st.warning("No hay registros que coincidan con los filtros seleccionados en la barra lateral.")
-    st.stop()
+def fmt_df(df: pd.DataFrame, dec: int = 2):
+    """DataFrame -> Styler con números en formato es-AR y encabezados legibles."""
+    d = df.copy()
+    numericas = [c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]
+    for c in numericas:
+        s = d[c]
+        if pd.api.types.is_integer_dtype(s):
+            n = 0
+        else:
+            med = s.abs().median()
+            n = 0 if (pd.notna(med) and med >= 1000) else dec
+        d[c] = s.map(lambda v, n=n: fmt_num(v, n))
+    d = d.rename(columns=RENOMBRES)
+    nums_ren = [RENOMBRES.get(c, c) for c in numericas]
+    return d.style.set_properties(subset=nums_ren, **{"text-align": "right"})
 
-st.markdown(
-    f"""
-    <div class="banner-cecre">
-        <h1>Monitor Socioeconómico EPRES — Ingresos, Vulnerabilidad y Solvencia</h1>
-        <p>Encuesta de Percepción y Realidad Económica y Social · Precios constantes de {meta['periodo_base_txt']} (IPC Pampeana — INDEC)</p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
 
-df_ed = construir_tabulado(df, "Edicion_Cat", observed=True)
-ultima = df_ed.iloc[-1]
-anterior = df_ed.iloc[-2] if len(df_ed) >= 2 else None
+def mostrar_tabla(df: pd.DataFrame, dec: int = 2) -> None:
+    st.dataframe(fmt_df(df, dec), use_container_width=True, hide_index=True)
 
-c1, c2, c3, c4 = st.columns(4)
-with c1:
-    delta_fam = f"{((ultima['Ing_Fam_Med_Pond'] / anterior['Ing_Fam_Med_Pond']) - 1) * 100:+.1f}% vs {anterior['Edicion_Cat']}" if anterior is not None else None
-    st.metric(f"Ingreso Familiar Mediano ({ultima['Edicion_Cat']})", f"${ultima['Ing_Fam_Med_Pond']:,.0f}", delta=delta_fam)
-with c2:
-    delta_ind = f"{((ultima['Ing_Ind_Med_Pond'] / anterior['Ing_Ind_Med_Pond']) - 1) * 100:+.1f}% vs {anterior['Edicion_Cat']}" if anterior is not None else None
-    st.metric(f"Ingreso Individual Mediano ({ultima['Edicion_Cat']})", f"${ultima['Ing_Ind_Med_Pond']:,.0f}", delta=delta_ind)
-with c3:
-    delta_vuln = f"{ultima['Vuln_Eco_Pond'] - anterior['Vuln_Eco_Pond']:+.2f} pts" if anterior is not None else None
-    st.metric(f"Vulnerabilidad Económica ({ultima['Edicion_Cat']})", f"{ultima['Vuln_Eco_Pond']:.2f} / 8", delta=delta_vuln, delta_color="inverse")
-with c4:
-    delta_solv = f"{ultima['Solvencia_Pond'] - anterior['Solvencia_Pond']:+.2f} pts" if anterior is not None else None
-    st.metric(f"Solvencia del Hogar ({ultima['Edicion_Cat']})", f"{ultima['Solvencia_Pond']:.2f} / 13", delta=delta_solv)
 
-st.markdown("")
+# ---------------------------------------------------------------------------
+# Plotly: estilo común a todos los gráficos
+# ---------------------------------------------------------------------------
+def estilizar(fig, height: int | None = None):
+    n_trazas = len(fig.data)
+    fig.update_layout(
+        separators=",.",  # decimal "," y miles "."
+        font=dict(family="Noto Sans, sans-serif", size=13, color=TEXTO),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        title=dict(
+            x=0, xanchor="left", y=0.97, yanchor="top",
+            font=dict(size=16, color=TEXTO, family="Noto Sans, sans-serif"),
+        ),
+        legend=dict(
+            orientation="h", x=0, xanchor="left", y=1.0, yanchor="bottom",
+            title_text="", font=dict(size=12), bgcolor="rgba(0,0,0,0)",
+        ),
+        margin=dict(t=125 if n_trazas > 1 else 90, l=12, r=16, b=16),
+        hoverlabel=dict(font_family="Noto Sans, sans-serif", font_size=12),
+    )
+    fig.update_xaxes(showgrid=False, zeroline=False, linecolor=BORDE, ticks="outside", tickcolor=BORDE)
+    fig.update_yaxes(gridcolor="#EEF2F6", zeroline=False, showline=False, ticks="")
+    if height:
+        fig.update_layout(height=height)
+    return fig
 
-tab_ing, tab_vuln, tab_solv, tab_eda, tab_pdf = st.tabs([
-    "1. Ingresos Reales",
-    "2. Vulnerabilidad Económica (0–8)",
-    "3. Solvencia del Hogar (0–13)",
-    "4. Estructura de Ingresos y Ajuste (EDA)",
-    "5. Informe Técnico (Último PDF)",
-])
 
-with tab_ing:
-    st.plotly_chart(grafico_linea_ingresos(df_ed, meta["periodo_base_txt"]), use_container_width=True)
-    col_g1, col_g2 = st.columns(2)
-    with col_g1:
-        df_gen = construir_tabulado(df, "s1p2_GeneroEnc", observed=True)
-        st.subheader("Brecha por género (ponderado)")
-        st.dataframe(df_gen.round(2), use_container_width=True, hide_index=True)
-    with col_g2:
-        df_edad = construir_tabulado(df, "Tramo_Etario", observed=True)
-        st.subheader("Ingresos por tramo etario (ponderado)")
-        st.dataframe(df_edad.round(2), use_container_width=True, hide_index=True)
-    st.subheader("Serie histórica consolidada por edición")
-    st.dataframe(df_ed.round(2), use_container_width=True, hide_index=True)
-
-with tab_vuln:
-    with st.expander("Metodología del Índice de Vulnerabilidad Económica (escala 0–8)"):
-        st.markdown(
-            """
-            * **Insuficiencia de ingresos (`0–1`):** `1` si el ingreso del hogar no alcanza para cubrir gastos (`s4p4_CapacidadAhorro`), `0` si alcanza.
-            * **Privación alimentaria (`0` o `2`):** `2` puntos ante respuesta afirmativa en `s4p5_Hambre`.
-            * **Asistencia estatal y ayuda externa (`0–5`):** `1` punto por cada respuesta afirmativa en planes nacionales, provinciales, municipales, otros planes o ayuda de allegados (`s4p2_*`).
-            * **Tramos:** Sin vulnerabilidad (`0`), Moderada (`1–2`), Alta (`3–8`). Pondera con `PONDH`.
-            """
-        )
-    c_v1, c_v2 = st.columns(2)
-    with c_v1:
-        st.plotly_chart(
-            grafico_barras_indicador(df_ed, "Vuln_Eco_Pond", "Vulnerabilidad Económica Media por Edición (0–8)", PALETA_CECRE["turquesa"], 1.0),
-            use_container_width=True,
-        )
-    with c_v2:
-        df_dist_v = distribucion_niveles_por_edicion(df, "Nivel_Vulnerabilidad")
-        st.plotly_chart(
-            grafico_apilado_niveles(
-                df_dist_v,
-                ["Sin vulnerabilidad (0)", "Vulnerabilidad moderada (1–2)", "Vulnerabilidad alta (3–8)"],
-                [PALETA_CECRE["esmeralda"], PALETA_CECRE["acero"], PALETA_CECRE["azul"]],
-                "Composición de Hogares según Nivel de Vulnerabilidad (% PONDH)",
-            ),
-            use_container_width=True,
-        )
-    df_clase = construir_tabulado(df[df["s4p8_Clase"].isin(["Alta", "Media Alta", "Media", "Media Baja", "Baja"])], "s4p8_Clase", observed=True)
+def mostrar(fig, height: int | None = None) -> None:
     st.plotly_chart(
-        grafico_clase_social(df_clase, "Vuln_Eco_Pond", "Vulnerabilidad Económica según Clase Social Autopercibida", PALETA_CECRE["azul"], 2.3),
+        estilizar(fig, height),
         use_container_width=True,
+        theme=None,
+        config={"displaylogo": False, "displayModeBar": False},
     )
 
-with tab_solv:
-    with st.expander("Metodología del Índice de Solvencia del Hogar (escala 0–13)"):
-        st.markdown(
-            """
-            * **Equipamiento y conectividad (`0–8`):** `1` punto por tenencia de TV, lavarropas, lavavajillas, microondas, aire acondicionado, freezer, alarma e internet (`s4p10_*`).
-            * **Movilidad y servicio doméstico (`0–2`):** `1` punto por tenencia de auto (`s4p11_Auto`) y `1` punto por contratación de personal doméstico (`s4p13_personalDomestico`).
-            * **Ausencia de ajuste financiero (`0–3`):** `1` punto por cada respuesta **negativa (`No`)** en descapitalización, refinanciamiento y endeudamiento (`s4p3_*`).
-            * **Tramos:** Baja (`0–5`), Media (`6–8`), Alta (`9–13`). Pondera con `PONDH`.
-            """
-        )
-    c_s1, c_s2 = st.columns(2)
-    with c_s1:
-        st.plotly_chart(
-            grafico_barras_indicador(df_ed, "Solvencia_Pond", "Solvencia del Hogar Media por Edición (0–13)", PALETA_CECRE["esmeralda"], 13.5),
-            use_container_width=True,
-        )
-    with c_s2:
-        df_dist_s = distribucion_niveles_por_edicion(df, "Nivel_Solvencia")
-        st.plotly_chart(
-            grafico_apilado_niveles(
-                df_dist_s,
-                ["Solvencia baja (0–5)", "Solvencia media (6–8)", "Solvencia alta (9–13)"],
-                [PALETA_CECRE["acero"], PALETA_CECRE["turquesa"], PALETA_CECRE["verde"]],
-                "Composición de Hogares según Nivel de Solvencia (% PONDH)",
-            ),
-            use_container_width=True,
-        )
-    df_clase = construir_tabulado(df[df["s4p8_Clase"].isin(["Alta", "Media Alta", "Media", "Media Baja", "Baja"])], "s4p8_Clase", observed=True)
-    st.plotly_chart(
-        grafico_clase_social(df_clase, "Solvencia_Pond", "Solvencia del Hogar según Clase Social Autopercibida", PALETA_CECRE["esmeralda"], 13.5),
-        use_container_width=True,
+
+# ---------------------------------------------------------------------------
+# CSS
+# ---------------------------------------------------------------------------
+_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&display=swap');
+html, body, [class*="css"], .stApp { font-family: 'Noto Sans', sans-serif; }
+.block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1400px; }
+footer { visibility: hidden; }
+
+/* Banner */
+.banner-cecre {
+    background: linear-gradient(110deg, __AZUL__ 0%, __TURQ__ 100%);
+    padding: 1.6rem 2rem; border-radius: 16px; color: #fff; margin-bottom: 1.4rem;
+    box-shadow: 0 8px 24px rgba(25, 80, 163, .18);
+}
+.banner-cecre h1 { margin: 0; font-size: 1.65rem; font-weight: 700; color: #fff; line-height: 1.25; }
+.banner-cecre p { margin: .5rem 0 0 0; font-size: .92rem; opacity: .92; }
+.chip { display: inline-block; background: rgba(255,255,255,.18); border-radius: 999px;
+        padding: .18rem .8rem; font-size: .78rem; margin: .7rem .4rem 0 0; }
+
+/* KPIs */
+div[data-testid="stMetric"] {
+    background: #fff; border: 1px solid __BORDE__; border-top: 3px solid __TURQ__;
+    padding: 1rem 1.15rem; border-radius: 14px; box-shadow: 0 1px 3px rgba(15,23,42,.06);
+}
+div[data-testid="stMetricLabel"] p { font-size: .8rem; color: __SUAVE__; font-weight: 600; }
+div[data-testid="stMetricValue"] { color: __AZUL__; font-weight: 700; font-size: 1.75rem; }
+
+/* Pestañas */
+button[data-baseweb="tab"] { font-weight: 600; font-size: .95rem; padding: .7rem 1rem; }
+button[data-baseweb="tab"][aria-selected="true"] { color: __TURQ__; }
+div[data-baseweb="tab-highlight"] { background-color: __TURQ__; height: 3px; }
+
+/* Tarjetas de gráficos y tablas */
+div[data-testid="stPlotlyChart"] {
+    background: #fff; border: 1px solid __BORDE__; border-radius: 14px;
+    padding: .5rem .75rem; box-shadow: 0 1px 3px rgba(15,23,42,.05);
+}
+div[data-testid="stDataFrame"] { border: 1px solid __BORDE__; border-radius: 12px; overflow: hidden; }
+h2, h3 { color: __TEXTO__; font-weight: 700; letter-spacing: -.01em; }
+div[data-testid="stExpander"] { border: 1px solid __BORDE__; border-radius: 12px; background: #fff; }
+
+/* Sidebar */
+section[data-testid="stSidebar"] { background: #fff; border-right: 1px solid __BORDE__; }
+section[data-testid="stSidebar"] h3 { font-size: 1rem; color: __AZUL__; }
+.stButton > button, .stDownloadButton > button {
+    border-radius: 10px; font-weight: 600; border: 1px solid __TURQ__; color: __TURQ__;
+}
+.stDownloadButton > button { background: __TURQ__; color: #fff; }
+.stDownloadButton > button:hover { background: __AZUL__; border-color: __AZUL__; color: #fff; }
+</style>
+"""
+
+
+def inyectar_css() -> None:
+    css = (
+        _CSS.replace("__AZUL__", PALETA["azul"]).replace("__TURQ__", PALETA["turquesa"])
+        .replace("__BORDE__", BORDE).replace("__SUAVE__", TEXTO_SUAVE).replace("__TEXTO__", TEXTO)
     )
-
-with tab_eda:
-    ed_opcion = st.selectbox("Seleccionar edición para el corte transversal:", options=["Todas"] + sel_ediciones)
-    df_f, df_a, df_f_evol, df_a_evol = calcular_fuentes_y_ajuste(df, ed_opcion)
-    c_e1, c_e2 = st.columns(2)
-    with c_e1:
-        st.plotly_chart(
-            grafico_barras_horizontales(df_f, "Porcentaje", "Fuente", f"Fuentes de Ingreso del Hogar ({ed_opcion})", PALETA_CECRE["azul"]),
-            use_container_width=True,
-        )
-    with c_e2:
-        st.plotly_chart(
-            grafico_barras_horizontales(df_a, "Porcentaje", "Estrategia", f"Estrategias de Ajuste y Ayuda ({ed_opcion})", PALETA_CECRE["turquesa"]),
-            use_container_width=True,
-        )
-    c_ev1, c_ev2 = st.columns(2)
-    with c_ev1:
-        st.plotly_chart(
-            grafico_evolucion_multiserie(
-                df_f_evol,
-                ["Sueldos / salarios", "Jubilación / pensión", "Ganancias / cuenta propia", "AUH / asignaciones", "Intereses / rentas fin."],
-                "Evolución de Fuentes de Ingreso por Edición (% PONDH)",
-                "% de hogares",
-            ),
-            use_container_width=True,
-        )
-    with c_ev2:
-        st.plotly_chart(
-            grafico_evolucion_multiserie(
-                df_a_evol,
-                ["Refinanciamiento de deudas", "Descapitalización (venta/ahorros)", "Endeudamiento", "Plan social nacional"],
-                "Evolución de Estrategias de Ajuste por Edición (% PONDH)",
-                "% de hogares",
-            ),
-            use_container_width=True,
-        )
-    with st.expander("Auditoría de calidad de datos y tasa de 'Nc' por variable"):
-        st.dataframe(auditar_no_respuesta(df), use_container_width=True, hide_index=True)
-
-with tab_pdf:
-    pdf_bytes, nombre_pdf = cargar_ultimo_pdf_desde_carpeta_drive()
-    if pdf_bytes:
-        col_info, col_dl = st.columns([3, 1])
-        with col_info:
-            st.subheader("Informe Técnico y Análisis Socioeconómico — EPRES")
-            st.caption(f"Archivo cargado desde data/: **{nombre_pdf}**")
-        with col_dl:
-            st.download_button(
-                label="Descargar Informe PDF",
-                data=pdf_bytes,
-                file_name=nombre_pdf or "Informe_EPRES_CeCRE.pdf",
-                mime="application/pdf",
-                use_container_width=True,
-            )
-        base64_pdf = base64.b64encode(pdf_bytes).decode("utf-8")
-        pdf_display = f'<iframe src="data:application/pdf;base64,{base64_pdf}" width="100%" height="820" type="application/pdf" style="border: 1px solid #CBD5E1; border-radius: 8px;"></iframe>'
-        st.markdown(pdf_display, unsafe_allow_html=True)
-    else:
-        st.info("Subí el último informe en formato `.pdf` dentro de la carpeta `data/` del repositorio en GitHub.")
+    st.markdown(css, unsafe_allow_html=True)
