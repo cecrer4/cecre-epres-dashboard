@@ -11,16 +11,21 @@ def grafico_evolucion_vulnerabilidad(df_tab: pd.DataFrame) -> go.Figure:
     if df_tab is None or df_tab.empty:
         return fig
 
+    y_vals = pd.to_numeric(df_tab["Vuln_Eco_Pond"], errors="coerce").dropna()
+    y_top = max(1.0, float(y_vals.max()) * 1.25) if not y_vals.empty else 1.0
+
     fig.add_trace(
         go.Bar(
             x=df_tab["Edicion_Cat"].astype(str),
             y=df_tab["Vuln_Eco_Pond"],
             name=f"Vulnerabilidad económica (0–{ESCALA_VULNERABILIDAD})",
             marker_color=PALETA["turquesa"],
+            text=df_tab["Vuln_Eco_Pond"].map(lambda v: f"{v:.2f}".replace(".", ",")),
+            textposition="outside",
         )
     )
     fig.update_layout(title=f"Vulnerabilidad Económica Ponderada por Edición (0–{ESCALA_VULNERABILIDAD})")
-    fig.update_yaxes(range=[0, ESCALA_VULNERABILIDAD + 1])
+    fig.update_yaxes(range=[0, y_top])
     return fig
 
 
