@@ -93,7 +93,7 @@ resumen = resumen_indicadores(df_filt)
 
 tab_ind1, tab_ind2, tab_inf = st.tabs(
     [
-        f"1 · Vulnerabilidad económica (0–{ESCALA_VULNERABILABILIDAD})",
+        f"1 · Vulnerabilidad económica (0–{ESCALA_VULNERABILIDAD})",
         f"2 · Solvencia del hogar (0–{ESCALA_SOLVENCIA})",
         "3 · Informe y descarga PDF",
     ]
