@@ -99,7 +99,6 @@ tab_ind1, tab_ind2, tab_inf = st.tabs(
     ]
 )
 
-# --- PESTAÑA 1: INDICADOR 1 (VULNERABILIDAD ECONÓMICA 0–8) ---
 with tab_ind1:
     st.subheader(f"Vulnerabilidad económica del hogar · Escala 0–{ESCALA_VULNERABILIDAD}")
     v1, v2, v3 = st.columns(3)
@@ -113,14 +112,13 @@ with tab_ind1:
 
     gv1, gv2 = st.columns(2)
     with gv1:
-        mostrar(grafico_evolucion_vulnerabilidad(df_tab), height=420)
+        mostrar(grafico_evolucion_vulnerabilidad(df_tab), height=390)
     with gv2:
-        mostrar(grafico_ingreso_real(df_tab), height=420)
+        mostrar(grafico_ingreso_real(df_tab), height=390)
 
     st.markdown("#### Cuadro por edición — Vulnerabilidad e ingreso real")
     mostrar_tabla(df_tab[["Edicion_Cat", "Hogares_Pond", "Ing_Fam_Med_Pond", "Vuln_Eco_Pond"]], dec=2)
 
-# --- PESTAÑA 2: INDICADOR 2 (SOLVENCIA DEL HOGAR 0–16) ---
 with tab_ind2:
     st.subheader(f"Solvencia del hogar · Escala 0–{ESCALA_SOLVENCIA}")
     s1, s2, s3 = st.columns(3)
@@ -133,14 +131,13 @@ with tab_ind2:
 
     gs1, gs2 = st.columns(2)
     with gs1:
-        mostrar(grafico_evolucion_solvencia(df_tab), height=420)
+        mostrar(grafico_evolucion_solvencia(df_tab), height=390)
     with gs2:
-        mostrar(grafico_apilado_estratos(df_dist), height=420)
+        mostrar(grafico_apilado_estratos(df_dist), height=390)
 
     st.markdown("#### Distribución por estrato de solvencia (%)")
     mostrar_tabla(df_dist, dec=1)
 
-# --- PESTAÑA 3: INFORME Y DESCARGA PDF (A4) ---
 with tab_inf:
     st.subheader("Vista previa del informe y descarga en A4")
     pdf_bytes = generar_pdf_a4(resumen, df_tab)
@@ -151,11 +148,10 @@ with tab_inf:
         mime="application/pdf",
     )
 
-    st.markdown('<div class="informe-preview">', unsafe_allow_html=True)
-    st.markdown(f"#### 1. Vulnerabilidad económica (Escala 0–{ESCALA_VULNERABILIDAD})")
-    st.write(construir_parrafo_vulnerabilidad(resumen))
-    st.markdown(f"#### 2. Solvencia del hogar (Escala 0–{ESCALA_SOLVENCIA})")
-    st.write(construir_parrafo_solvencia(resumen))
-    st.markdown("#### 3. Cuadro sintetizado por edición")
-    mostrar_tabla(df_tab, dec=2)
-    st.markdown("</div>", unsafe_allow_html=True)
+    with st.container(border=True):
+        st.markdown(f"#### 1. Vulnerabilidad económica (Escala 0–{ESCALA_VULNERABILIDAD})")
+        st.write(construir_parrafo_vulnerabilidad(resumen))
+        st.markdown(f"#### 2. Solvencia del hogar (Escala 0–{ESCALA_SOLVENCIA})")
+        st.write(construir_parrafo_solvencia(resumen))
+        st.markdown("#### 3. Cuadro sintetizado por edición")
+        mostrar_tabla(df_tab, dec=2)
