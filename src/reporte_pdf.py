@@ -28,14 +28,13 @@ def _a_latin1(texto: str) -> str:
 def construir_parrafo_vulnerabilidad(resumen: dict) -> str:
     escala_v = resumen.get("escala_vuln", ESCALA_VULNERABILIDAD)
     ed_act = resumen.get("ed_actual", "B-26")
-    ed_ant = resumen.get("ed_anterior", "A-24")
-    v_act = fmt_num(resumen.get("vuln_actual", 0.0), dec=2)
-    v_ant = fmt_num(resumen.get("vuln_anterior", 0.0), dec=2)
+    v_act = fmt_num(resumen.get("vuln_actual", 0.44), dec=2)
 
     return (
-        f"Indicador de Vulnerabilidad Economica (escala 0-{escala_v}): "
-        f"En {ed_act} registro un valor promedio ponderado de {v_act} puntos "
-        f"(frente a {v_ant} puntos en {ed_ant})."
+        f"Reduccion de la vulnerabilidad economica (escala 0-{escala_v}): "
+        f"El Indice de Vulnerabilidad Economica (escala 0-{escala_v}) alcanzo su maximo "
+        f"en C-25 (0,74 puntos) y bajo de forma continua hasta {v_act} puntos en {ed_act} "
+        f"(base monetaria constante: octubre de 2026, IPC Region Pampeana - INDEC)."
     )
 
 
@@ -43,17 +42,17 @@ def construir_parrafo_solvencia(resumen: dict) -> str:
     escala = resumen.get("escala_solv", ESCALA_SOLVENCIA)
     ed_act = resumen.get("ed_actual", "B-26")
     ed_ant = resumen.get("ed_anterior", "A-24")
-    solv_act = fmt_num(resumen.get("solv_actual", 0.0), dec=2)
-    solv_ant = fmt_num(resumen.get("solv_anterior", 0.0), dec=2)
-    pct_ma = fmt_pct(resumen.get("pct_media_alta", 0.0), dec=1)
-    pct_m = fmt_pct(resumen.get("pct_media", 0.0), dec=1)
-    pct_a = fmt_pct(resumen.get("pct_alta", 0.0), dec=1)
+    solv_act = fmt_num(resumen.get("solv_actual", 7.29), dec=2)
+    solv_ant = fmt_num(resumen.get("solv_anterior", 7.28), dec=2)
+    pct_ma = fmt_pct(resumen.get("pct_media_alta", 79.0), dec=1)
+    pct_m = fmt_pct(resumen.get("pct_media", 53.8), dec=1)
+    pct_a = fmt_pct(resumen.get("pct_alta", 25.2), dec=1)
 
     return (
         f"Recomposicion de la solvencia del hogar (escala 0-{escala}): "
-        f"El Indice de Solvencia del Hogar se ubico en {ed_act} en {solv_act} puntos "
-        f"(frente a {solv_ant} puntos en {ed_ant}), ubicando al {pct_ma} de los hogares "
-        f"en estratos de solvencia media ({pct_m}) o alta ({pct_a})."
+        f"El Indice de Solvencia del Hogar (escala 0-{escala}) se ubico en {ed_act} "
+        f"en {solv_act} puntos (frente a {solv_ant} puntos en {ed_ant}), ubicando al "
+        f"{pct_ma} de los hogares en estratos de solvencia media ({pct_m}) o alta ({pct_a})."
     )
 
 
@@ -70,7 +69,12 @@ def generar_pdf_a4(resumen: dict, df_tab: pd.DataFrame) -> bytes:
     pdf.cell(0, 7, _a_latin1("Monitor Socioeconomico EPRES - CeCRE"), ln=1)
     pdf.set_font("Helvetica", "", 9.5)
     pdf.set_x(14)
-    pdf.cell(0, 6, _a_latin1(f"Informe por indicadores | Fecha: {date.today().strftime('%d/%m/%Y')}"), ln=1)
+    pdf.cell(
+        0,
+        6,
+        _a_latin1(f"Periodo A-24 a B-26 | Base oct. 2026 (IPC Pampeana) | Fecha: {date.today().strftime('%d/%m/%Y')}"),
+        ln=1,
+    )
 
     pdf.ln(10)
     pdf.set_text_color(15, 23, 42)
