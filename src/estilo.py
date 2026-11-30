@@ -69,37 +69,38 @@ def mostrar_tabla(df: pd.DataFrame, dec: int = 2) -> None:
     st.dataframe(fmt_df(df, dec), width="stretch", hide_index=True)
 
 
-def estilizar(fig, height: int | None = 420):
+def estilizar(fig, height: int = 390):
     n_trazas = len(fig.data)
     fig.update_layout(
         separators=",.",
-        font=dict(family="Plus Jakarta Sans, Noto Sans, sans-serif", size=13, color=TEXTO),
+        font=dict(family="Plus Jakarta Sans, Noto Sans, sans-serif", size=12, color=TEXTO),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
+        autosize=True,
         title=dict(
             x=0,
             xanchor="left",
             y=0.98,
             yanchor="top",
-            pad=dict(b=22),
-            font=dict(size=16, color=TEXTO, family="Plus Jakarta Sans, Noto Sans, sans-serif"),
+            pad=dict(b=12),
+            font=dict(size=15, color=TEXTO, family="Plus Jakarta Sans, Noto Sans, sans-serif"),
         ),
         legend=dict(
             orientation="h",
             x=0,
             xanchor="left",
-            y=1.08 if n_trazas > 1 else 1.05,
+            y=1.05 if n_trazas > 1 else 1.02,
             yanchor="bottom",
-            tracegroupgap=16,
+            tracegroupgap=12,
             title_text="",
-            font=dict(size=12),
+            font=dict(size=11.5),
             bgcolor="rgba(0,0,0,0)",
         ),
         margin=dict(
-            t=165 if n_trazas > 1 else 118,
-            l=16,
-            r=20,
-            b=32,
+            t=95 if n_trazas > 1 else 72,
+            l=14,
+            r=16,
+            b=42,
         ),
         hoverlabel=dict(
             bgcolor="#0F172A",
@@ -109,19 +110,32 @@ def estilizar(fig, height: int | None = 420):
             font_size=12,
         ),
     )
-    fig.update_xaxes(showgrid=False, zeroline=False, linecolor=BORDE, ticks="outside", tickcolor=BORDE)
-    fig.update_yaxes(gridcolor="#EEF2F6", zeroline=False, showline=False, ticks="")
+    fig.update_xaxes(
+        showgrid=False,
+        zeroline=False,
+        linecolor=BORDE,
+        ticks="outside",
+        tickcolor=BORDE,
+        automargin=True,
+    )
+    fig.update_yaxes(
+        gridcolor="#EEF2F6",
+        zeroline=False,
+        showline=False,
+        ticks="",
+        automargin=True,
+    )
     if height:
         fig.update_layout(height=height)
     return fig
 
 
-def mostrar(fig, height: int | None = 420) -> None:
+def mostrar(fig, height: int = 390) -> None:
     st.plotly_chart(
         estilizar(fig, height),
         width="stretch",
         theme=None,
-        config={"displaylogo": False, "displayModeBar": False},
+        config={"displaylogo": False, "displayModeBar": False, "responsive": True},
     )
 
 
@@ -132,10 +146,9 @@ html, body, [class*="css"], .stApp {
     font-family: 'Plus Jakarta Sans', sans-serif;
     background-color: #F4F8FB;
 }
-.block-container { padding-top: 1.6rem; padding-bottom: 3rem; max-width: 1400px; }
+.block-container { padding-top: 1.5rem; padding-bottom: 3rem; max-width: 1400px; }
 footer { visibility: hidden; }
 
-/* Banner dinámico */
 @keyframes gradShift {
     0% { background-position: 0% 50%; }
     50% { background-position: 100% 50%; }
@@ -145,135 +158,106 @@ footer { visibility: hidden; }
     background: linear-gradient(120deg, __AZUL__, __TURQ__, __ESM__);
     background-size: 200% 200%;
     animation: gradShift 12s ease infinite;
-    padding: 1.65rem 2.1rem;
+    padding: 1.6rem 2rem;
     border-radius: 20px;
     color: #fff;
-    margin-bottom: 1.35rem;
+    margin-bottom: 1.3rem;
     box-shadow: 0 12px 28px rgba(0, 151, 178, 0.22);
 }
 .banner-cecre h1 {
-    margin: 0; font-size: 1.7rem; font-weight: 800; color: #fff; letter-spacing: -0.02em;
+    margin: 0; font-size: 1.68rem; font-weight: 800; color: #fff; letter-spacing: -0.02em;
 }
 .banner-cecre p {
-    margin: 0.45rem 0 0 0; font-size: 0.94rem; opacity: 0.95; font-weight: 500;
+    margin: 0.45rem 0 0 0; font-size: 0.93rem; opacity: 0.95; font-weight: 500;
 }
 .chip {
     display: inline-block;
     background: rgba(255, 255, 255, 0.2);
-    backdrop-filter: blur(6px);
     border: 1px solid rgba(255, 255, 255, 0.32);
     border-radius: 999px;
-    padding: 0.22rem 0.85rem;
+    padding: 0.2rem 0.85rem;
     font-size: 0.78rem;
     font-weight: 600;
-    margin: 0.75rem 0.45rem 0 0;
-    transition: transform 0.18s ease, background 0.18s ease;
-}
-.chip:hover {
-    transform: translateY(-1px);
-    background: rgba(255, 255, 255, 0.3);
+    margin: 0.7rem 0.45rem 0 0;
 }
 
-/* KPIs con hover dinámico */
 div[data-testid="stMetric"] {
     background: #fff;
     border: 1px solid __BORDE__;
     border-top: 4px solid __TURQ__;
-    padding: 1.05rem 1.2rem;
+    padding: 1rem 1.2rem;
     border-radius: 16px;
     box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
-    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 div[data-testid="stMetric"]:hover {
-    transform: translateY(-3px);
+    transform: translateY(-2px);
     box-shadow: 0 10px 22px rgba(0, 151, 178, 0.12);
-    border-top-color: __ESM__;
 }
 div[data-testid="stMetricLabel"] p {
-    font-size: 0.8rem; color: __SUAVE__; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+    font-size: 0.78rem; color: __SUAVE__; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
 }
 div[data-testid="stMetricValue"] {
-    color: __AZUL__; font-weight: 800; font-size: 1.75rem;
+    color: __AZUL__; font-weight: 800; font-size: 1.72rem;
 }
 
-/* Pestañas principales estilo píldora */
 div[data-baseweb="tab-list"] {
     gap: 0.5rem;
     background: #FFFFFF;
     padding: 0.4rem;
     border-radius: 16px;
     border: 1px solid __BORDE__;
-    margin-bottom: 1.25rem;
+    margin-bottom: 1.2rem;
 }
 button[data-baseweb="tab"] {
     border-radius: 12px !important;
     font-weight: 700 !important;
-    font-size: 0.94rem !important;
-    padding: 0.6rem 1.15rem !important;
+    font-size: 0.93rem !important;
+    padding: 0.58rem 1.1rem !important;
     color: __SUAVE__ !important;
-    transition: all 0.18s ease !important;
 }
 button[data-baseweb="tab"][aria-selected="true"] {
     background: linear-gradient(120deg, __TURQ__, __ESM__) !important;
     color: #FFFFFF !important;
-    box-shadow: 0 4px 12px rgba(0, 151, 178, 0.24);
 }
 div[data-baseweb="tab-highlight"] { display: none !important; }
 
-/* Tarjetas de gráficos y tablas */
-div[data-testid="stPlotlyChart"] {
+div[data-testid="stPlotlyChart"],
+div[data-testid="stPlotlyChart"] > div,
+div[data-testid="stPlotlyChart"] iframe {
     background: #fff;
-    border: 1px solid __BORDE__;
     border-radius: 16px;
-    padding: 0.6rem 0.85rem;
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    overflow: visible !important;
 }
-div[data-testid="stPlotlyChart"]:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 10px 24px rgba(25, 80, 163, 0.08);
+div[data-testid="stPlotlyChart"] {
+    border: 1px solid __BORDE__;
+    padding: 0.55rem 0.75rem;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
 }
 div[data-testid="stDataFrame"] {
     border: 1px solid __BORDE__;
     border-radius: 14px;
     overflow: hidden;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
 }
 h2, h3 { color: __TEXTO__; font-weight: 700; letter-spacing: -0.015em; }
 
-/* Sidebar */
 section[data-testid="stSidebar"] {
     background: #fff;
     border-right: 1px solid __BORDE__;
 }
-section[data-testid="stSidebar"] h3 { font-size: 1.02rem; color: __AZUL__; font-weight: 800; }
+section[data-testid="stSidebar"] h3 { font-size: 1rem; color: __AZUL__; font-weight: 800; }
 
-/* Botones */
-.stButton > button, .stDownloadButton > button {
+.stDownloadButton > button {
     border-radius: 12px;
     font-weight: 700;
     padding: 0.55rem 1.15rem;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.stDownloadButton > button {
     background: linear-gradient(120deg, __AZUL__, __TURQ__);
     color: #fff;
     border: none;
-    box-shadow: 0 6px 16px rgba(25, 80, 163, 0.2);
 }
 .stDownloadButton > button:hover {
-    transform: translateY(-2px);
     background: linear-gradient(120deg, __TURQ__, __ESM__);
     color: #fff;
-}
-
-.informe-preview {
-    background: #fff;
-    border: 1px solid __BORDE__;
-    border-left: 5px solid __TURQ__;
-    border-radius: 16px;
-    padding: 1.65rem 2rem;
-    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
 }
 </style>
 """
