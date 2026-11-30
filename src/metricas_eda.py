@@ -28,8 +28,8 @@ def construir_tabulado(df: pd.DataFrame, col_grupo: str = "Edicion_Cat", observe
                 col_grupo: str(clave),
                 "Hogares_Pond": float(pd.to_numeric(g["PONDH"], errors="coerce").fillna(1.0).sum()),
                 "Ing_Fam_Med_Pond": float(pd.to_numeric(g["Ing_Fam_Real"], errors="coerce").median()),
-                "Solvencia_Pond": _promedio_ponderado(g, "Solvencia_Pond"),
                 "Vuln_Eco_Pond": _promedio_ponderado(g, "Vuln_Eco_Pond"),
+                "Solvencia_Pond": _promedio_ponderado(g, "Solvencia_Pond"),
             }
         )
     return pd.DataFrame(filas)
@@ -54,30 +54,15 @@ def distribucion_niveles_por_edicion(df: pd.DataFrame, col_nivel: str = "Estrato
     return pct.reset_index()
 
 
-def auditar_no_respuesta(df: pd.DataFrame) -> pd.DataFrame:
-    if df is None or df.empty:
-        return pd.DataFrame(columns=["Variable", "Nulos", "Pct_Nulos"])
-    total = len(df)
-    filas = []
-    for c in df.columns:
-        nulos = int(df[c].isna().sum())
-        filas.append(
-            {
-                "Variable": c,
-                "Nulos": nulos,
-                "Pct_Nulos": round((nulos / total) * 100.0, 2) if total > 0 else 0.0,
-            }
-        )
-    return pd.DataFrame(filas).sort_values("Nulos", ascending=False)
-
-
-def resumen_solvencia_informe(df: pd.DataFrame) -> dict:
+def resumen_indicadores(df: pd.DataFrame) -> dict:
     if df is None or df.empty:
         return {
-            "escala_max": ESCALA_SOLVENCIA,
+            "escala_solv": ESCALA_SOLVENCIA,
             "escala_vuln": ESCALA_VULNERABILIDAD,
             "ed_actual": "B-26",
             "ed_anterior": "A-24",
+            "vuln_actual": 0.0,
+            "vuln_anterior": 0.0,
             "solv_actual": 0.0,
             "solv_anterior": 0.0,
             "pct_media_alta": 0.0,
@@ -88,6 +73,8 @@ def resumen_solvencia_informe(df: pd.DataFrame) -> dict:
     tab = construir_tabulado(df, "Edicion_Cat", observed=True)
     ed_actual = str(tab["Edicion_Cat"].iloc[-1]) if not tab.empty else "B-26"
     ed_anterior = str(tab["Edicion_Cat"].iloc[0]) if not tab.empty else "A-24"
+    vuln_actual = float(tab["Vuln_Eco_Pond"].iloc[-1]) if not tab.empty else 0.0
+    vuln_anterior = float(tab["Vuln_Eco_Pond"].iloc[0]) if not tab.empty else 0.0
     solv_actual = float(tab["Solvencia_Pond"].iloc[-1]) if not tab.empty else 0.0
     solv_anterior = float(tab["Solvencia_Pond"].iloc[0]) if not tab.empty else 0.0
 
@@ -103,10 +90,12 @@ def resumen_solvencia_informe(df: pd.DataFrame) -> dict:
     pct_media_alta = pct_media + pct_alta
 
     return {
-        "escala_max": ESCALA_SOLVENCIA,
+        "escala_solv": ESCALA_SOLVENCIA,
         "escala_vuln": ESCALA_VULNERABILIDAD,
         "ed_actual": ed_actual,
         "ed_anterior": ed_anterior,
+        "vuln_actual": vuln_actual,
+        "vuln_anterior": vuln_anterior,
         "solv_actual": solv_actual,
         "solv_anterior": solv_anterior,
         "pct_media_alta": pct_media_alta,
