@@ -49,12 +49,28 @@ def procesar_base_epres(df_raw: pd.DataFrame, df_ipc: pd.DataFrame | None = None
     orden_final = presentes + sorted(extras)
     df["Edicion_Cat"] = pd.Categorical(df["Edicion_Cat"], categories=orden_final, ordered=True)
 
-    # 2. Ponderador
+    # 2. Filtros demográficos
+    df["EdadEncIntervalo"] = (
+        df["EdadEncIntervalo"].astype(str).str.strip() if "EdadEncIntervalo" in df.columns else "General"
+    )
+    df["s1p2_GeneroEnc"] = (
+        df["s1p2_GeneroEnc"].astype(str).str.strip() if "s1p2_GeneroEnc" in df.columns else "General"
+    )
+
+    # 3. Ponderador
     df["PONDH"] = pd.to_numeric(df["PONDH"], errors="coerce").fillna(1.0) if "PONDH" in df.columns else 1.0
 
-    # 3. Ingresos nominales y deflactados por IPC
-    ing_fam = df["s4p14_IngresoFamiliar"].map(_tramo_a_numero) if "s4p14_IngresoFamiliar" in df.columns else pd.Series(np.nan, index=df.index)
-    ing_ind = df["s4p15_IngresoIndividual"].map(_tramo_a_numero) if "s4p15_IngresoIndividual" in df.columns else pd.Series(np.nan, index=df.index)
+    # 4. Ingresos nominales y deflactados por IPC
+    ing_fam = (
+        df["s4p14_IngresoFamiliar"].map(_tramo_a_numero)
+        if "s4p14_IngresoFamiliar" in df.columns
+        else pd.Series(np.nan, index=df.index)
+    )
+    ing_ind = (
+        df["s4p15_IngresoIndividual"].map(_tramo_a_numero)
+        if "s4p15_IngresoIndividual" in df.columns
+        else pd.Series(np.nan, index=df.index)
+    )
 
     factor_ipc = 1.0
     periodo_base_txt = str(orden_final[-1]) if orden_final else "Actual"
@@ -69,8 +85,7 @@ def procesar_base_epres(df_raw: pd.DataFrame, df_ipc: pd.DataFrame | None = None
     df["Ing_Fam_Real"] = (ing_fam * factor_ipc).fillna(0.0)
     df["Ing_Ind_Real"] = (ing_ind * factor_ipc).fillna(0.0)
 
-    # 4. Indicador 1: Vulnerabilidad económica (0–8) según hoja "Indicadores"
-    # 5 ayudas (1 pt c/u) + CapacidadAhorro ("no les alcanza" = 1 pt) + Hambre ("Sí" = 2 pts)
+    # 5. Indicador 1: Vulnerabilidad económica (0–8) según hoja "Indicadores"
     cols_ayuda = [
         "s4p2_PlanNacional",
         "s4p2_PlanProvincial",
@@ -93,8 +108,7 @@ def procesar_base_epres(df_raw: pd.DataFrame, df_ipc: pd.DataFrame | None = None
 
     df["Vuln_Eco_Pond"] = vuln.clip(0, ESCALA_VULNERABILIDAD)
 
-    # 5. Indicador 2: Solvencia del hogar (0–16) según hoja "Indicadores"
-    # Posesiones (11) + Auto (1) + Personal doméstico (1) + NO descapitalización/refinanc./endeudamiento (3) = 16
+    # 6. Indicador 2: Solvencia del hogar (0–16) según hoja "Indicadores"
     cols_posesiones = [
         "s4p10_TV",
         "s4p10_Lavarropas",
@@ -125,7 +139,7 @@ def procesar_base_epres(df_raw: pd.DataFrame, df_ipc: pd.DataFrame | None = None
 
     df["Solvencia_Pond"] = solv.clip(0, ESCALA_SOLVENCIA)
 
-    # 6. Estratos de solvencia (sobre escala 0–16)
+    # 7. Estratos de solvencia (sobre escala 0–16)
     df["Estrato_Solvencia"] = pd.cut(
         df["Solvencia_Pond"],
         bins=[-0.01, 6.0, 11.0, float(ESCALA_SOLVENCIA) + 0.01],
