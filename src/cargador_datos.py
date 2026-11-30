@@ -26,5 +26,4 @@ def cargar_base_desde_data(sheet_name: str | None = None) -> pd.DataFrame:
     if archivo_reciente.suffix.lower() == ".csv":
         return pd.read_csv(archivo_reciente)
 
-    # Lee siempre la primera hoja (índice 0) sin mostrar el nombre del archivo en UI
     return pd.read_excel(archivo_reciente, sheet_name=0)
