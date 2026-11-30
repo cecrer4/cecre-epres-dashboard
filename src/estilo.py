@@ -77,7 +77,7 @@ def mostrar_tabla(df: pd.DataFrame, dec: int = 2) -> None:
     if df is None or df.empty:
         st.info("No hay datos disponibles para mostrar en este cuadro.")
         return
-    st.dataframe(fmt_df(df, dec), use_container_width=True, hide_index=True)
+    st.dataframe(fmt_df(df, dec), width="stretch", hide_index=True)
 
 
 def estilizar(fig, height: int | None = 420):
@@ -124,7 +124,7 @@ def estilizar(fig, height: int | None = 420):
 def mostrar(fig, height: int | None = 420) -> None:
     st.plotly_chart(
         estilizar(fig, height),
-        use_container_width=True,
+        width="stretch",
         theme=None,
         config={"displaylogo": False, "displayModeBar": False},
     )
