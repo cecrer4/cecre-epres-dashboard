@@ -73,7 +73,7 @@ def estilizar(fig, height: int | None = 420):
     n_trazas = len(fig.data)
     fig.update_layout(
         separators=",.",
-        font=dict(family="Noto Sans, sans-serif", size=13, color=TEXTO),
+        font=dict(family="Plus Jakarta Sans, Noto Sans, sans-serif", size=13, color=TEXTO),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         title=dict(
@@ -81,27 +81,33 @@ def estilizar(fig, height: int | None = 420):
             xanchor="left",
             y=0.98,
             yanchor="top",
-            pad=dict(b=20),
-            font=dict(size=16, color=TEXTO, family="Noto Sans, sans-serif"),
+            pad=dict(b=22),
+            font=dict(size=16, color=TEXTO, family="Plus Jakarta Sans, Noto Sans, sans-serif"),
         ),
         legend=dict(
             orientation="h",
             x=0,
             xanchor="left",
-            y=1.07 if n_trazas > 1 else 1.04,
+            y=1.08 if n_trazas > 1 else 1.05,
             yanchor="bottom",
-            tracegroupgap=14,
+            tracegroupgap=16,
             title_text="",
             font=dict(size=12),
             bgcolor="rgba(0,0,0,0)",
         ),
         margin=dict(
-            t=160 if n_trazas > 1 else 115,
+            t=165 if n_trazas > 1 else 118,
             l=16,
             r=20,
             b=32,
         ),
-        hoverlabel=dict(font_family="Noto Sans, sans-serif", font_size=12),
+        hoverlabel=dict(
+            bgcolor="#0F172A",
+            bordercolor="#0097b2",
+            font_color="#FFFFFF",
+            font_family="Plus Jakarta Sans, Noto Sans, sans-serif",
+            font_size=12,
+        ),
     )
     fig.update_xaxes(showgrid=False, zeroline=False, linecolor=BORDE, ticks="outside", tickcolor=BORDE)
     fig.update_yaxes(gridcolor="#EEF2F6", zeroline=False, showline=False, ticks="")
@@ -121,47 +127,153 @@ def mostrar(fig, height: int | None = 420) -> None:
 
 _CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&display=swap');
-html, body, [class*="css"], .stApp { font-family: 'Noto Sans', sans-serif; }
-.block-container { padding-top: 1.8rem; padding-bottom: 3rem; max-width: 1400px; }
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+html, body, [class*="css"], .stApp {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    background-color: #F4F8FB;
+}
+.block-container { padding-top: 1.6rem; padding-bottom: 3rem; max-width: 1400px; }
 footer { visibility: hidden; }
 
+/* Banner dinámico */
+@keyframes gradShift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
 .banner-cecre {
-    background: linear-gradient(110deg, __AZUL__ 0%, __TURQ__ 100%);
-    padding: 1.5rem 2rem; border-radius: 16px; color: #fff; margin-bottom: 1.3rem;
-    box-shadow: 0 8px 24px rgba(25, 80, 163, .16);
+    background: linear-gradient(120deg, __AZUL__, __TURQ__, __ESM__);
+    background-size: 200% 200%;
+    animation: gradShift 12s ease infinite;
+    padding: 1.65rem 2.1rem;
+    border-radius: 20px;
+    color: #fff;
+    margin-bottom: 1.35rem;
+    box-shadow: 0 12px 28px rgba(0, 151, 178, 0.22);
 }
-.banner-cecre h1 { margin: 0; font-size: 1.6rem; font-weight: 700; color: #fff; line-height: 1.25; }
-.banner-cecre p { margin: .45rem 0 0 0; font-size: .92rem; opacity: .94; }
-.chip { display: inline-block; background: rgba(255,255,255,.18); border-radius: 999px;
-        padding: .18rem .8rem; font-size: .78rem; margin: .65rem .4rem 0 0; }
+.banner-cecre h1 {
+    margin: 0; font-size: 1.7rem; font-weight: 800; color: #fff; letter-spacing: -0.02em;
+}
+.banner-cecre p {
+    margin: 0.45rem 0 0 0; font-size: 0.94rem; opacity: 0.95; font-weight: 500;
+}
+.chip {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    border-radius: 999px;
+    padding: 0.22rem 0.85rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    margin: 0.75rem 0.45rem 0 0;
+    transition: transform 0.18s ease, background 0.18s ease;
+}
+.chip:hover {
+    transform: translateY(-1px);
+    background: rgba(255, 255, 255, 0.3);
+}
 
+/* KPIs con hover dinámico */
 div[data-testid="stMetric"] {
-    background: #fff; border: 1px solid __BORDE__; border-top: 3px solid __TURQ__;
-    padding: 1rem 1.15rem; border-radius: 14px; box-shadow: 0 1px 3px rgba(15,23,42,.06);
+    background: #fff;
+    border: 1px solid __BORDE__;
+    border-top: 4px solid __TURQ__;
+    padding: 1.05rem 1.2rem;
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
-div[data-testid="stMetricLabel"] p { font-size: .8rem; color: __SUAVE__; font-weight: 600; }
-div[data-testid="stMetricValue"] { color: __AZUL__; font-weight: 700; font-size: 1.7rem; }
+div[data-testid="stMetric"]:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 22px rgba(0, 151, 178, 0.12);
+    border-top-color: __ESM__;
+}
+div[data-testid="stMetricLabel"] p {
+    font-size: 0.8rem; color: __SUAVE__; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;
+}
+div[data-testid="stMetricValue"] {
+    color: __AZUL__; font-weight: 800; font-size: 1.75rem;
+}
 
+/* Pestañas principales estilo píldora */
+div[data-baseweb="tab-list"] {
+    gap: 0.5rem;
+    background: #FFFFFF;
+    padding: 0.4rem;
+    border-radius: 16px;
+    border: 1px solid __BORDE__;
+    margin-bottom: 1.25rem;
+}
+button[data-baseweb="tab"] {
+    border-radius: 12px !important;
+    font-weight: 700 !important;
+    font-size: 0.94rem !important;
+    padding: 0.6rem 1.15rem !important;
+    color: __SUAVE__ !important;
+    transition: all 0.18s ease !important;
+}
+button[data-baseweb="tab"][aria-selected="true"] {
+    background: linear-gradient(120deg, __TURQ__, __ESM__) !important;
+    color: #FFFFFF !important;
+    box-shadow: 0 4px 12px rgba(0, 151, 178, 0.24);
+}
+div[data-baseweb="tab-highlight"] { display: none !important; }
+
+/* Tarjetas de gráficos y tablas */
 div[data-testid="stPlotlyChart"] {
-    background: #fff; border: 1px solid __BORDE__; border-radius: 14px;
-    padding: .55rem .8rem; box-shadow: 0 1px 3px rgba(15,23,42,.05);
+    background: #fff;
+    border: 1px solid __BORDE__;
+    border-radius: 16px;
+    padding: 0.6rem 0.85rem;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
-div[data-testid="stDataFrame"] { border: 1px solid __BORDE__; border-radius: 12px; overflow: hidden; }
-h2, h3 { color: __TEXTO__; font-weight: 700; letter-spacing: -.01em; }
-div[data-testid="stExpander"] { border: 1px solid __BORDE__; border-radius: 12px; background: #fff; }
+div[data-testid="stPlotlyChart"]:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(25, 80, 163, 0.08);
+}
+div[data-testid="stDataFrame"] {
+    border: 1px solid __BORDE__;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+h2, h3 { color: __TEXTO__; font-weight: 700; letter-spacing: -0.015em; }
 
-section[data-testid="stSidebar"] { background: #fff; border-right: 1px solid __BORDE__; }
-section[data-testid="stSidebar"] h3 { font-size: 1rem; color: __AZUL__; }
-.stButton > button, .stDownloadButton > button {
-    border-radius: 10px; font-weight: 600; border: 1px solid __TURQ__; color: __TURQ__;
+/* Sidebar */
+section[data-testid="stSidebar"] {
+    background: #fff;
+    border-right: 1px solid __BORDE__;
 }
-.stDownloadButton > button { background: __TURQ__; color: #fff; }
-.stDownloadButton > button:hover { background: __AZUL__; border-color: __AZUL__; color: #fff; }
+section[data-testid="stSidebar"] h3 { font-size: 1.02rem; color: __AZUL__; font-weight: 800; }
+
+/* Botones */
+.stButton > button, .stDownloadButton > button {
+    border-radius: 12px;
+    font-weight: 700;
+    padding: 0.55rem 1.15rem;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.stDownloadButton > button {
+    background: linear-gradient(120deg, __AZUL__, __TURQ__);
+    color: #fff;
+    border: none;
+    box-shadow: 0 6px 16px rgba(25, 80, 163, 0.2);
+}
+.stDownloadButton > button:hover {
+    transform: translateY(-2px);
+    background: linear-gradient(120deg, __TURQ__, __ESM__);
+    color: #fff;
+}
 
 .informe-preview {
-    background: #fff; border: 1px solid __BORDE__; border-radius: 14px;
-    padding: 1.6rem 2rem; box-shadow: 0 2px 8px rgba(15,23,42,.05);
+    background: #fff;
+    border: 1px solid __BORDE__;
+    border-left: 5px solid __TURQ__;
+    border-radius: 16px;
+    padding: 1.65rem 2rem;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
 }
 </style>
 """
@@ -171,6 +283,7 @@ def inyectar_css() -> None:
     css = (
         _CSS.replace("__AZUL__", PALETA["azul"])
         .replace("__TURQ__", PALETA["turquesa"])
+        .replace("__ESM__", PALETA["esmeralda"])
         .replace("__BORDE__", BORDE)
         .replace("__SUAVE__", TEXTO_SUAVE)
         .replace("__TEXTO__", TEXTO)
