@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 ESCALA_VULNERABILIDAD = 8
-ESCALA_SOLVENCIA = 16  # Escala actualizada 0–16
+ESCALA_SOLVENCIA = 16
 
 PALETA_CECRE = [
     "#0097b2",  # Turquesa / Cian
@@ -11,6 +11,8 @@ PALETA_CECRE = [
     "#5c8cab",  # Azul acero
     "#69b42d",  # Verde hoja
 ]
+
+COLORES_SERIE = PALETA_CECRE
 
 PALETA = {
     "turquesa": "#0097b2",
