@@ -14,11 +14,10 @@ BORDE = "#E2E8F0"
 RENOMBRES = {
     "Edicion_Cat": "Edición",
     "Edicion": "Edición",
+    "EdadEncIntervalo": "Tramo etario",
     "s1p2_GeneroEnc": "Género",
-    "Tramo_Etario": "Tramo etario",
-    "s4p8_Clase": "Clase autopercibida",
+    "Hogares_Pond": "Hogares ponderados",
     "Ing_Fam_Med_Pond": "Ing. familiar mediano real ($)",
-    "Ing_Ind_Med_Pond": "Ing. individual mediano real ($)",
     "Vuln_Eco_Pond": f"Vulnerabilidad (0–{ESCALA_VULNERABILIDAD})",
     "Solvencia_Pond": f"Solvencia (0–{ESCALA_SOLVENCIA})",
 }
@@ -40,16 +39,6 @@ def fmt_num(x, dec: int = 0, prefix: str = "", suffix: str = "") -> str:
 
 def fmt_pct(x, dec: int = 1) -> str:
     return fmt_num(x, dec=dec, suffix="%")
-
-
-def fmt_signed(x, dec: int = 1, suffix: str = "") -> str:
-    if x is None or pd.isna(x):
-        return "—"
-    try:
-        val = float(x)
-    except (TypeError, ValueError):
-        return str(x)
-    return _swap(f"{val:+,.{dec}f}") + suffix
 
 
 def niveles_ordenados(serie: pd.Series) -> list[str]:
@@ -92,22 +81,22 @@ def estilizar(fig, height: int | None = 420):
             xanchor="left",
             y=0.98,
             yanchor="top",
-            pad=dict(b=18),
+            pad=dict(b=20),
             font=dict(size=16, color=TEXTO, family="Noto Sans, sans-serif"),
         ),
         legend=dict(
             orientation="h",
             x=0,
             xanchor="left",
-            y=1.06 if n_trazas > 1 else 1.03,
+            y=1.07 if n_trazas > 1 else 1.04,
             yanchor="bottom",
-            tracegroupgap=12,
+            tracegroupgap=14,
             title_text="",
             font=dict(size=12),
             bgcolor="rgba(0,0,0,0)",
         ),
         margin=dict(
-            t=155 if n_trazas > 1 else 110,
+            t=160 if n_trazas > 1 else 115,
             l=16,
             r=20,
             b=32,
@@ -153,10 +142,6 @@ div[data-testid="stMetric"] {
 }
 div[data-testid="stMetricLabel"] p { font-size: .8rem; color: __SUAVE__; font-weight: 600; }
 div[data-testid="stMetricValue"] { color: __AZUL__; font-weight: 700; font-size: 1.7rem; }
-
-button[data-baseweb="tab"] { font-weight: 600; font-size: .95rem; padding: .7rem 1rem; }
-button[data-baseweb="tab"][aria-selected="true"] { color: __TURQ__; }
-div[data-baseweb="tab-highlight"] { background-color: __TURQ__; height: 3px; }
 
 div[data-testid="stPlotlyChart"] {
     background: #fff; border: 1px solid __BORDE__; border-radius: 14px;
