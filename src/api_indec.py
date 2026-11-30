@@ -1,76 +1,67 @@
 from __future__ import annotations
 
-from pathlib import Path
+import os
 import pandas as pd
 import requests
 
 
-def _cargar_ipc_local(carpeta_data: Path = Path("data")) -> pd.DataFrame:
-    candidatos = [
-        carpeta_data / "ipc_pampeana.csv",
-        carpeta_data / "IPC_Pampeana.csv",
-        carpeta_data / "IPC.xlsx",
-        carpeta_data / "ipc.xlsx",
-    ]
-    for ruta in candidatos:
-        if not ruta.exists():
-            continue
-        if ruta.suffix.lower() == ".csv":
-            df = pd.read_csv(ruta)
-        else:
-            df = pd.read_excel(ruta)
-        if not df.empty:
-            return df
-    return pd.DataFrame()
+def _resolver_token(token: str | None = None) -> str | None:
+    if token and str(token).strip():
+        return str(token).strip()
+
+    for nombre_env in ("INDEC_API_TOKEN", "API_INDEC_TOKEN", "DATOS_GOB_AR_TOKEN", "TOKEN_INDEC"):
+        val = os.getenv(nombre_env)
+        if val and str(val).strip():
+            return str(val).strip()
+
+    try:
+        import streamlit as st
+
+        if "indec" in st.secrets and st.secrets["indec"].get("token"):
+            return str(st.secrets["indec"]["token"]).strip()
+        if "INDEC_API_TOKEN" in st.secrets:
+            return str(st.secrets["INDEC_API_TOKEN"]).strip()
+    except Exception:
+        pass
+
+    return None
 
 
 def obtener_serie_ipc(
     token: str | None = None,
     region: str = "Pampeana",
-    carpeta_data: Path = Path("data"),
+    serie_id: str = "148.3_INUCLEONAL_D_0_14",
 ) -> pd.DataFrame:
     """
-    Obtiene la serie mensual del IPC Nivel General (Región Pampeana - INDEC)
-    desde la API oficial o desde el archivo de respaldo local en data/.
+    Obtiene la serie mensual del IPC desde la API de series de datos.gob.ar
+    utilizando el token configurado en secretos/entorno.
     """
+    token_final = _resolver_token(token)
     url = "https://apis.datos.gob.ar/series/api/series/"
     params = {
-        "ids": "148.3_INUCLEONAL_D_0_14",
+        "ids": serie_id,
         "limit": 5000,
     }
-    headers = {"Authorization": token} if token else {}
+    headers = {}
+    if token_final:
+        headers["Authorization"] = token_final
 
-    try:
-        resp = requests.get(url, params=params, headers=headers, timeout=15)
-        resp.raise_for_status()
-        payload = resp.json()
-        filas = payload.get("data", [])
-        if filas:
-            df_api = pd.DataFrame(filas, columns=["fecha", "ipc"])
-            df_api["periodo"] = pd.to_datetime(df_api["fecha"], errors="coerce").dt.strftime("%Y%m")
-            df_api["ipc"] = pd.to_numeric(df_api["ipc"], errors="coerce")
-            df_api = df_api.dropna(subset=["periodo", "ipc"])
-            if not df_api.empty:
-                return df_api[["periodo", "ipc"]].drop_duplicates("periodo").reset_index(drop=True)
-    except Exception:
-        pass
+    resp = requests.get(url, params=params, headers=headers, timeout=20)
+    resp.raise_for_status()
+    payload = resp.json()
 
-    df_local = _cargar_ipc_local(carpeta_data=carpeta_data)
-    if not df_local.empty:
-        cols_lower = {c.lower().strip(): c for c in df_local.columns}
-        col_per = cols_lower.get("periodo") or cols_lower.get("mes") or cols_lower.get("fecha")
-        col_val = cols_lower.get("ipc") or cols_lower.get("indice") or cols_lower.get("valor")
-        if col_per and col_val:
-            out = df_local[[col_per, col_val]].copy()
-            out.columns = ["periodo", "ipc"]
-            out["periodo"] = out["periodo"].astype(str).str.replace("-", "", regex=False).str.strip().str.slice(0, 6)
-            out["ipc"] = pd.to_numeric(out["ipc"], errors="coerce")
-            out = out.dropna(subset=["periodo", "ipc"])
-            if not out.empty:
-                return out.drop_duplicates("periodo").reset_index(drop=True)
+    filas = payload.get("data", [])
+    if not filas:
+        raise RuntimeError("La API de series no devolvió datos para el IPC solicitado.")
 
-    raise RuntimeError(
-        "No se pudo obtener la serie del IPC Región Pampeana (INDEC) ni desde la API ni desde respaldo local en data/. "
-        "Subí un archivo data/ipc_pampeana.csv con columnas 'periodo' (ej. 202404, 202610) e 'ipc' para calcular "
-        "los ingresos en precios constantes."
-    )
+    df_api = pd.DataFrame(filas, columns=["fecha", "ipc"])
+    df_api["periodo"] = pd.to_datetime(df_api["fecha"], errors="coerce").dt.strftime("%Y%m")
+    df_api["ipc"] = pd.to_numeric(df_api["ipc"], errors="coerce")
+    df_api = df_api.dropna(subset=["periodo", "ipc"])
+    df_api = df_api[df_api["periodo"].str.len() == 6]
+    df_api = df_api.drop_duplicates("periodo").sort_values("periodo").reset_index(drop=True)
+
+    if df_api.empty:
+        raise RuntimeError("No se pudieron normalizar filas válidas de IPC desde la respuesta de la API.")
+
+    return df_api[["periodo", "ipc"]]
