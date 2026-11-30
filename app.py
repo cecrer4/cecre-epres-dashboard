@@ -36,10 +36,10 @@ st.markdown(
     f"""
     <div class="banner-cecre">
         <h1>Monitor Socioeconómico EPRES — CeCRE</h1>
-        <p>Presentación por indicadores: Vulnerabilidad económica (0–{ESCALA_VULNERABILIDAD}) y Solvencia del hogar (0–{ESCALA_SOLVENCIA})</p>
-        <span class="chip">Indicador 1: Vulnerabilidad (0–{ESCALA_VULNERABILIDAD})</span>
-        <span class="chip">Indicador 2: Solvencia (0–{ESCALA_SOLVENCIA})</span>
-        <span class="chip">Formato es-AR</span>
+        <p>Exploración interactiva por indicadores: Vulnerabilidad económica (0–{ESCALA_VULNERABILIDAD}) y Solvencia del hogar (0–{ESCALA_SOLVENCIA})</p>
+        <span class="chip">✦ Indicador 1: Vulnerabilidad (0–{ESCALA_VULNERABILIDAD})</span>
+        <span class="chip">✦ Indicador 2: Solvencia (0–{ESCALA_SOLVENCIA})</span>
+        <span class="chip">✦ Informe A4 en vivo</span>
     </div>
     """,
     unsafe_allow_html=True,
@@ -91,62 +91,71 @@ df_tab = construir_tabulado(df_filt, "Edicion_Cat", observed=True)
 df_dist = distribucion_niveles_por_edicion(df_filt, "Estrato_Solvencia")
 resumen = resumen_indicadores(df_filt)
 
-# --- INDICADOR 1: VULNERABILIDAD ECONÓMICA (0–8) ---
-st.header(f"Indicador 1 — Vulnerabilidad económica (Escala 0–{ESCALA_VULNERABILIDAD})")
-v1, v2, v3 = st.columns(3)
-with v1:
-    st.metric(f"Vulnerabilidad actual (0–{ESCALA_VULNERABILIDAD})", fmt_num(resumen["vuln_actual"], dec=2))
-with v2:
-    med_ing = df_tab["Ing_Fam_Med_Pond"].iloc[-1] if not df_tab.empty else 0.0
-    st.metric("Ingreso familiar mediano real", fmt_num(med_ing, dec=0, prefix="$"))
-with v3:
-    st.metric("Registros analizados", fmt_num(len(df_filt), dec=0))
-
-gv1, gv2 = st.columns(2)
-with gv1:
-    mostrar(grafico_evolucion_vulnerabilidad(df_tab), height=420)
-with gv2:
-    mostrar(grafico_ingreso_real(df_tab), height=420)
-
-mostrar_tabla(df_tab[["Edicion_Cat", "Hogares_Pond", "Ing_Fam_Med_Pond", "Vuln_Eco_Pond"]], dec=2)
-
-st.markdown("---")
-
-# --- INDICADOR 2: SOLVENCIA DEL HOGAR (0–16) ---
-st.header(f"Indicador 2 — Solvencia del hogar (Escala 0–{ESCALA_SOLVENCIA})")
-s1, s2, s3 = st.columns(3)
-with s1:
-    st.metric(f"Solvencia actual (0–{ESCALA_SOLVENCIA})", fmt_num(resumen["solv_actual"], dec=2))
-with s2:
-    st.metric("Solvencia media + alta", fmt_pct(resumen["pct_media_alta"], dec=1))
-with s3:
-    st.metric("Solvencia alta", fmt_pct(resumen["pct_alta"], dec=1))
-
-gs1, gs2 = st.columns(2)
-with gs1:
-    mostrar(grafico_evolucion_solvencia(df_tab), height=420)
-with gs2:
-    mostrar(grafico_apilado_estratos(df_dist), height=420)
-
-mostrar_tabla(df_dist, dec=1)
-
-st.markdown("---")
-
-# --- INFORME ACTUALIZADO Y DESCARGA PDF A4 ---
-st.header("Informe y descarga PDF (A4)")
-pdf_bytes = generar_pdf_a4(resumen, df_tab)
-st.download_button(
-    label="Descargar informe en PDF (A4)",
-    data=pdf_bytes,
-    file_name="Informe_EPRES_CeCRE_A4.pdf",
-    mime="application/pdf",
+tab_ind1, tab_ind2, tab_inf = st.tabs(
+    [
+        f"1 · Vulnerabilidad económica (0–{ESCALA_VULNERABILABILIDAD})",
+        f"2 · Solvencia del hogar (0–{ESCALA_SOLVENCIA})",
+        "3 · Informe y descarga PDF",
+    ]
 )
 
-st.markdown('<div class="informe-preview">', unsafe_allow_html=True)
-st.subheader(f"1. Vulnerabilidad económica (Escala 0–{ESCALA_VULNERABILIDAD})")
-st.write(construir_parrafo_vulnerabilidad(resumen))
-st.subheader(f"2. Solvencia del hogar (Escala 0–{ESCALA_SOLVENCIA})")
-st.write(construir_parrafo_solvencia(resumen))
-st.subheader("3. Cuadro sintetizado por edición")
-mostrar_tabla(df_tab, dec=2)
-st.markdown("</div>", unsafe_allow_html=True)
+# --- PESTAÑA 1: INDICADOR 1 (VULNERABILIDAD ECONÓMICA 0–8) ---
+with tab_ind1:
+    st.subheader(f"Vulnerabilidad económica del hogar · Escala 0–{ESCALA_VULNERABILIDAD}")
+    v1, v2, v3 = st.columns(3)
+    with v1:
+        st.metric(f"Vulnerabilidad actual (0–{ESCALA_VULNERABILIDAD})", fmt_num(resumen["vuln_actual"], dec=2))
+    with v2:
+        med_ing = df_tab["Ing_Fam_Med_Pond"].iloc[-1] if not df_tab.empty else 0.0
+        st.metric("Ingreso familiar mediano real", fmt_num(med_ing, dec=0, prefix="$"))
+    with v3:
+        st.metric("Registros analizados", fmt_num(len(df_filt), dec=0))
+
+    gv1, gv2 = st.columns(2)
+    with gv1:
+        mostrar(grafico_evolucion_vulnerabilidad(df_tab), height=420)
+    with gv2:
+        mostrar(grafico_ingreso_real(df_tab), height=420)
+
+    st.markdown("#### Cuadro por edición — Vulnerabilidad e ingreso real")
+    mostrar_tabla(df_tab[["Edicion_Cat", "Hogares_Pond", "Ing_Fam_Med_Pond", "Vuln_Eco_Pond"]], dec=2)
+
+# --- PESTAÑA 2: INDICADOR 2 (SOLVENCIA DEL HOGAR 0–16) ---
+with tab_ind2:
+    st.subheader(f"Solvencia del hogar · Escala 0–{ESCALA_SOLVENCIA}")
+    s1, s2, s3 = st.columns(3)
+    with s1:
+        st.metric(f"Solvencia actual (0–{ESCALA_SOLVENCIA})", fmt_num(resumen["solv_actual"], dec=2))
+    with s2:
+        st.metric("Solvencia media + alta", fmt_pct(resumen["pct_media_alta"], dec=1))
+    with s3:
+        st.metric("Solvencia alta", fmt_pct(resumen["pct_alta"], dec=1))
+
+    gs1, gs2 = st.columns(2)
+    with gs1:
+        mostrar(grafico_evolucion_solvencia(df_tab), height=420)
+    with gs2:
+        mostrar(grafico_apilado_estratos(df_dist), height=420)
+
+    st.markdown("#### Distribución por estrato de solvencia (%)")
+    mostrar_tabla(df_dist, dec=1)
+
+# --- PESTAÑA 3: INFORME Y DESCARGA PDF (A4) ---
+with tab_inf:
+    st.subheader("Vista previa del informe y descarga en A4")
+    pdf_bytes = generar_pdf_a4(resumen, df_tab)
+    st.download_button(
+        label="⬇ Descargar informe actualizado (PDF A4)",
+        data=pdf_bytes,
+        file_name="Informe_EPRES_CeCRE_A4.pdf",
+        mime="application/pdf",
+    )
+
+    st.markdown('<div class="informe-preview">', unsafe_allow_html=True)
+    st.markdown(f"#### 1. Vulnerabilidad económica (Escala 0–{ESCALA_VULNERABILIDAD})")
+    st.write(construir_parrafo_vulnerabilidad(resumen))
+    st.markdown(f"#### 2. Solvencia del hogar (Escala 0–{ESCALA_SOLVENCIA})")
+    st.write(construir_parrafo_solvencia(resumen))
+    st.markdown("#### 3. Cuadro sintetizado por edición")
+    mostrar_tabla(df_tab, dec=2)
+    st.markdown("</div>", unsafe_allow_html=True)
