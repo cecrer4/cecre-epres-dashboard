@@ -25,7 +25,7 @@ from src.metricas_eda import (
     serie_por_dimension_edicion,
 )
 from src.procesamiento import procesar_base_epres
-from src.reporte_pdf import construir_secciones_informe, generar_pdf_a4
+from src.reporte_pdf import construir_secciones_informe_completo, generar_pdf_a4
 
 st.set_page_config(
     page_title="Monitor Socioeconómico EPRES - CeCRE",
@@ -97,6 +97,8 @@ df_ajuste = estrategias_ajuste_ponderadas(df_filt)
 df_ing_gen = serie_por_dimension_edicion(df_filt, "s1p2_GeneroEnc", "Ing_Ind_Real")
 df_ing_edad = serie_por_dimension_edicion(df_filt, "EdadEncIntervalo", "Ing_Fam_Real")
 df_cls = resumen_por_clase_social(df_filt)
+df_gen_tab = construir_tabulado(df_filt, "s1p2_GeneroEnc", observed=True)
+df_edad_tab = construir_tabulado(df_filt, "EdadEncIntervalo", observed=True)
 resumen = resumen_indicadores(df_filt)
 
 tab_ind1, tab_ind2, tab_inf = st.tabs(
@@ -107,7 +109,6 @@ tab_ind1, tab_ind2, tab_inf = st.tabs(
     ]
 )
 
-# --- PESTAÑA 1: INDICADOR 1 (VULNERABILIDAD ECONÓMICA 0–8 + INGRESOS Y FUENTES) ---
 with tab_ind1:
     st.subheader(f"Vulnerabilidad económica del hogar · Escala 0–{ESCALA_VULNERABILIDAD}")
     v1, v2, v3, v4 = st.columns(4)
@@ -140,11 +141,10 @@ with tab_ind1:
 
     st.markdown("#### Cuadro por edición — Vulnerabilidad e ingresos reales")
     mostrar_tabla(
-        df_tab[["Edicion_Cat", "Casos_N", "Vuln_Eco_Pond", "Sin_Vuln_Pct", "Vuln_Alta_Pct", "Ing_Fam_Med_Pond"]],
+        df_tab[["Edicion_Cat", "Casos_N", "Vuln_Eco_Pond", "Sin_Vuln_Pct", "Vuln_Alta_Pct", "Solvencia_Pond", "Ing_Fam_Med_Pond"]],
         dec=2,
     )
 
-# --- PESTAÑA 2: INDICADOR 2 (SOLVENCIA DEL HOGAR 0–16 + ESTRATOS Y CLASE SOCIAL) ---
 with tab_ind2:
     st.subheader(f"Solvencia del hogar · Escala 0–{ESCALA_SOLVENCIA}")
     s1, s2, s3 = st.columns(3)
@@ -188,23 +188,62 @@ with tab_ind2:
     st.markdown("#### Distribución por estrato de solvencia (%)")
     mostrar_tabla(df_dist, dec=1)
 
-# --- PESTAÑA 3: INFORME ACTUALIZADO Y DESCARGA PDF (A4) ---
 with tab_inf:
-    st.subheader("Vista previa del informe técnico y descarga en A4")
-    pdf_bytes = generar_pdf_a4(resumen, df_tab)
+    st.subheader("Informe Técnico y Análisis Socioeconómico — EPRES (CeCRE)")
+    pdf_bytes = generar_pdf_a4(
+        resumen=resumen,
+        df_tab=df_tab,
+        df_fuentes=df_fuentes,
+        df_ajuste=df_ajuste,
+        df_gen=df_gen_tab,
+        df_edad=df_edad_tab,
+        df_cls=df_cls,
+        meta=meta,
+    )
     st.download_button(
-        label="⬇ Descargar informe actualizado (PDF A4)",
+        label="⬇ Descargar informe técnico completo (PDF A4)",
         data=pdf_bytes,
-        file_name="Informe_EPRES_CeCRE_A4.pdf",
+        file_name="Informe_Tecnico_Socioeconomico_EPRES_CeCRE.pdf",
         mime="application/pdf",
     )
 
+    secciones_inf = construir_secciones_informe_completo(
+        resumen=resumen,
+        df_tab=df_tab,
+        df_fuentes=df_fuentes,
+        df_ajuste=df_ajuste,
+        df_gen=df_gen_tab,
+        df_edad=df_edad_tab,
+        df_cls=df_cls,
+        meta=meta,
+    )
+
     with st.container(border=True):
-        for titulo_sec, cuerpo_sec in construir_secciones_informe(resumen):
-            st.markdown(f"#### {titulo_sec}")
-            st.write(cuerpo_sec)
-        st.markdown("#### 5. Trayectoria por edición")
-        mostrar_tabla(
-            df_tab[["Edicion_Cat", "Hogares_Pond", "Ing_Fam_Med_Pond", "Vuln_Eco_Pond", "Solvencia_Pond"]],
-            dec=2,
+        st.markdown(
+            f"**CENTRO COORDINADOR REGIONAL DE ESTADÍSTICA (CeCRE) · CONSEJO ECONÓMICO Y SOCIAL DE RÍO CUARTO**\n\n"
+            f"*Período relevado: Ediciones {resumen['ed_anterior']} a {resumen['ed_actual']} "
+            f"(N = {fmt_num(resumen['n_total'], 0)} registros) · Base constante: {meta.get('base_monetaria', 'Octubre 2026')} · "
+            f"Vulnerabilidad (0–{ESCALA_VULNERABILIDAD}) · Solvencia (0–{ESCALA_SOLVENCIA})*"
         )
+        st.divider()
+
+        for sec in secciones_inf:
+            st.markdown(f"### {sec['titulo']}")
+            for p in sec["parrafos"]:
+                if p:
+                    st.write(p)
+            for b in sec["bullets"]:
+                st.markdown(f"- {b}")
+
+            if sec["tabla"] == "trayectoria":
+                mostrar_tabla(
+                    df_tab[["Edicion_Cat", "Casos_N", "Vuln_Eco_Pond", "Sin_Vuln_Pct", "Vuln_Alta_Pct", "Solvencia_Pond", "Ing_Fam_Med_Pond"]],
+                    dec=2,
+                )
+            elif sec["tabla"] == "genero":
+                mostrar_tabla(
+                    df_gen_tab[["s1p2_GeneroEnc", "Casos_N", "Vuln_Eco_Pond", "Solvencia_Pond", "Ing_Fam_Med_Pond", "Ing_Ind_Med_Pond"]],
+                    dec=2,
+                )
+            elif sec["tabla"] == "clase":
+                mostrar_tabla(df_cls, dec=2)
