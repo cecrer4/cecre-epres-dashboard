@@ -5,6 +5,7 @@ from typing import Any
 
 import pandas as pd
 import requests
+import streamlit as st
 
 BASE_URL_INDEC = "https://api.indec.gob.ar/v1"
 ENDPOINT_IPC = "/ipc_nacional"
@@ -22,8 +23,6 @@ def _resolver_token(token: str | None = None) -> str:
             return raw[7:].strip() if raw.lower().startswith("bearer ") else raw
 
     try:
-        import streamlit as st
-
         if "indec" in st.secrets:
             sec = st.secrets["indec"]
             for key in ("token", "api_token", "jwt", "authorization"):
@@ -57,7 +56,7 @@ def _descargar_pagina_ipc(
     if periodo_desde:
         params["periodo"] = f"gte.{periodo_desde}"
 
-    resp = requests.get(url, headers=headers, params=params, timeout=25)
+    resp = requests.get(url, headers=headers, params=params, timeout=10)
     if resp.status_code >= 400:
         detalle = resp.text[:400].replace("\n", " ")
         raise RuntimeError(
@@ -93,7 +92,10 @@ def _filtrar_region_si_aplica(df: pd.DataFrame, region: str) -> pd.DataFrame:
     cols_region = [
         c
         for c in df.columns
-        if any(k in c.lower() for k in ("region", "región", "ambito", "ámbito", "jurisdiccion", "descripcion", "indicador"))
+        if any(
+            k in c.lower()
+            for k in ("region", "región", "ambito", "ámbito", "jurisdiccion", "descripcion", "indicador")
+        )
     ]
     if not cols_region:
         return df
@@ -111,16 +113,13 @@ def _filtrar_region_si_aplica(df: pd.DataFrame, region: str) -> pd.DataFrame:
     return df
 
 
-def obtener_serie_ipc(
-    token: str | None = None,
+@st.cache_data(ttl=3600, show_spinner=False)
+def _consultar_ipc_cacheado(
+    jwt_token: str,
     region: str = "Pampeana",
     periodo_desde: str = "202401",
+    max_paginas: int = 25,
 ) -> pd.DataFrame:
-    """
-    Consulta GET /v1/ipc_nacional en https://api.indec.gob.ar/v1 usando autenticación
-    Bearer JWT y paginación (limit/offset), devolviendo un DataFrame con 'periodo' e 'ipc'.
-    """
-    jwt_token = _resolver_token(token)
     url = f"{BASE_URL_INDEC}{ENDPOINT_IPC}"
     headers = {
         "Authorization": f"Bearer {jwt_token}",
@@ -131,7 +130,7 @@ def obtener_serie_ipc(
     offset = 0
     page_size = 1000
 
-    while True:
+    for _ in range(max_paginas):
         lote = _descargar_pagina_ipc(
             url=url,
             headers=headers,
@@ -196,3 +195,16 @@ def obtener_serie_ipc(
         )
 
     return out[["periodo", "ipc"]]
+
+
+def obtener_serie_ipc(
+    token: str | None = None,
+    region: str = "Pampeana",
+    periodo_desde: str = "202401",
+) -> pd.DataFrame:
+    jwt_token = _resolver_token(token)
+    return _consultar_ipc_cacheado(
+        jwt_token=jwt_token,
+        region=region,
+        periodo_desde=periodo_desde,
+    )
