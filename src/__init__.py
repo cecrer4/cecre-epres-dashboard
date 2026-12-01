@@ -1,1 +1,1 @@
-"""Módulos del Monitor Socioeconómico EPRES - CeCRE."""
+"""Módulos del Monitor Socioeconómico EPRES CeCRE."""
