@@ -1,81 +1,347 @@
+from __future__ import annotations
+
+import re
+import numpy as np
 import pandas as pd
-from src.api_indec import obtener_diccionario_ipc
+
+from src.api_indec import obtener_serie_ipc
+from src.config import ESCALA_SOLVENCIA, ESCALA_VULNERABILIDAD
+
+ORDEN_EDICIONES = ["A-24", "B-24", "C-25", "D-25", "A-26", "B-26"]
+
+MES_CAMPO_EDICION = {
+    "A-24": "202404",
+    "B-24": "202408",
+    "C-25": "202504",
+    "D-25": "202510",
+    "A-26": "202602",
+    "B-26": "202608",
+}
+
+MESES_ES = {
+    1: "Enero",
+    2: "Febrero",
+    3: "Marzo",
+    4: "Abril",
+    5: "Mayo",
+    6: "Junio",
+    7: "Julio",
+    8: "Agosto",
+    9: "Septiembre",
+    10: "Octubre",
+    11: "Noviembre",
+    12: "Diciembre",
+}
+
+PERIODO_BASE_CONSTANTE = "202610"
+REGION_IPC_DEFAULT = "Pampeana"
 
 
-def resolver_ipc_base(
-    ipc_por_periodo: dict[str, float],
-    periodo_objetivo: str | None = "202610",
-) -> tuple[str, float]:
-    """
-    Devuelve (periodo_base_efectivo, ipc_base).
-    Si periodo_objetivo no está publicado aún en la serie de índices válidos,
-    toma el último período disponible en la API.
-    """
-    if not ipc_por_periodo:
-        raise ValueError("El diccionario de IPC está vacío.")
-
-    periodos_ordenados = sorted(ipc_por_periodo.keys())
-
-    if periodo_objetivo and str(periodo_objetivo) in ipc_por_periodo:
-        p = str(periodo_objetivo)
-        return p, float(ipc_por_periodo[p])
-
-    ultimo_periodo = periodos_ordenados[-1]
-    return ultimo_periodo, float(ipc_por_periodo[ultimo_periodo])
-
-
-def deflactar_ingresos(
-    df: pd.DataFrame,
-    col_monto_nominal: str,
-    col_periodo: str,
-    col_monto_real: str = "ingreso_real",
-    periodo_base: str | None = "202610",
-    region_ipc: str = "Pampeana",
-    ipc_por_periodo: dict[str, float] | None = None,
-) -> tuple[pd.DataFrame, dict]:
-    """
-    Deflacta una columna de ingresos nominales a pesos constantes del periodo_base
-    usando el Nivel General (tipo_de_indicador='Indice') de la API del INDEC.
-    Retorna (df_resultado, meta_ipc).
-    """
-    if ipc_por_periodo is None:
-        ipc_por_periodo = obtener_diccionario_ipc(region=region_ipc)
-
-    periodo_efectivo, ipc_base = resolver_ipc_base(
-        ipc_por_periodo=ipc_por_periodo,
-        periodo_objetivo=periodo_base,
+def _es_afirmativo(serie: pd.Series) -> pd.Series:
+    return (
+        serie.astype(str)
+        .str.strip()
+        .str.lower()
+        .isin({"si", "sí", "s", "1", "true", "yes"})
     )
 
-    out = df.copy()
-    periodos_serie = out[col_periodo].astype(str).str.strip()
-    out["_ipc_edicion"] = periodos_serie.map(ipc_por_periodo)
 
-    periodos_faltantes = sorted(
-        periodos_serie[out["_ipc_edicion"].isna()].unique().tolist()
+def _es_negativo(serie: pd.Series) -> pd.Series:
+    return (
+        serie.astype(str)
+        .str.strip()
+        .str.lower()
+        .isin({"no", "n", "0", "false"})
     )
-    if periodos_faltantes:
-        raise KeyError(
-            f"Faltan índices IPC ({region_ipc}) para los períodos: {periodos_faltantes}"
+
+
+def imputar_tramo_ingreso(serie: pd.Series) -> pd.Series:
+    def _parsear(val) -> float:
+        if val is None or pd.isna(val):
+            return np.nan
+        if isinstance(val, (int, float, np.number)):
+            return float(val)
+        txt = str(val).strip()
+        if not txt or txt.lower() in {"nc", "ns/nc", "nan", "none", "no contesta", "no sabe"}:
+            return np.nan
+        if "sin ingreso" in txt.lower():
+            return 0.0
+
+        limpio = txt.replace(".", "").replace(",", ".")
+        nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", limpio)]
+        if not nums:
+            return np.nan
+
+        low = txt.lower()
+        if "menos de" in low or "hasta" in low or "<" in low:
+            return 0.5 * nums[0]
+        if "más de" in low or "mas de" in low or ">" in low or "o más" in low or "o mas" in low:
+            return 1.25 * nums[-1]
+        if len(nums) >= 2:
+            return 0.5 * (nums[0] + nums[1])
+        return nums[0]
+
+    return serie.map(_parsear)
+
+
+def _preparar_serie_ipc(
+    df_ipc: pd.DataFrame | None,
+    region: str = REGION_IPC_DEFAULT,
+) -> pd.Series:
+    """
+    Devuelve una Serie indexada por periodo ('YYYYMM') con valores de índice
+    ('Nivel General', tipo_de_indicador == 'Indice', region indicada).
+    """
+    if df_ipc is None or df_ipc.empty:
+        df_ipc = obtener_serie_ipc(region=region)
+
+    df_clean = df_ipc.copy()
+
+    # Si viene con estructura cruda de /ipc_nacional, filtra estrictamente Nivel General e Indice
+    if "tipo_de_indicador" in df_clean.columns:
+        df_clean = df_clean[
+            df_clean["tipo_de_indicador"].astype(str).str.strip() == "Indice"
+        ]
+    if "nivel" in df_clean.columns:
+        df_clean = df_clean[
+            df_clean["nivel"].astype(str).str.strip() == "Nivel General"
+        ]
+    if "codigo" in df_clean.columns:
+        df_clean = df_clean[
+            df_clean["codigo"].astype(str).str.strip().isin({"0", "00"})
+        ]
+    if "region" in df_clean.columns:
+        df_clean = df_clean[
+            df_clean["region"].astype(str).str.strip() == region
+        ]
+
+    col_valor = "ipc" if "ipc" in df_clean.columns else "valor"
+    if "periodo" not in df_clean.columns or col_valor not in df_clean.columns:
+        raise RuntimeError(
+            f"El DataFrame de IPC debe contener 'periodo' y 'ipc' o 'valor'. Columnas: {list(df_clean.columns)}"
         )
 
-    out[col_monto_real] = (
-        pd.to_numeric(out[col_monto_nominal], errors="coerce")
-        * (ipc_base / out["_ipc_edicion"])
-    )
+    df_clean["periodo"] = df_clean["periodo"].astype(str).str.strip()
+    df_clean["_idx_val"] = pd.to_numeric(df_clean[col_valor], errors="coerce")
+    df_clean = df_clean.dropna(subset=["periodo", "_idx_val"])
 
-    anio = int(periodo_efectivo[:4])
-    mes = int(periodo_efectivo[4:6])
-    meses_es = {
-        1: "Enero", 2: "Febrero", 3: "Marzo", 4: "Abril",
-        5: "Mayo", 6: "Junio", 7: "Julio", 8: "Agosto",
-        9: "Septiembre", 10: "Octubre", 11: "Noviembre", 12: "Diciembre",
-    }
+    # Un número índice base Dic 2016 = 100 en 2024-2026 está >= 100 (evita confundir con tasas/variaciones)
+    df_clean = df_clean[df_clean["_idx_val"] >= 100.0]
+
+    if df_clean.empty:
+        raise RuntimeError(
+            f"La serie del IPC está vacía tras filtrar Nivel General / Indice para '{region}'."
+        )
+
+    serie_ipc = (
+        df_clean.drop_duplicates("periodo", keep="last")
+        .sort_values("periodo")
+        .set_index("periodo")["_idx_val"]
+        .astype(float)
+    )
+    return serie_ipc
+
+
+def _formatear_periodo_es(periodo_yyyymm: str) -> str:
+    p = str(periodo_yyyymm).strip()
+    if len(p) == 6 and p.isdigit():
+        anio = int(p[:4])
+        mes = int(p[4:6])
+        nombre_mes = MESES_ES.get(mes, f"Mes {mes}")
+        return f"{nombre_mes} {anio} ({p})"
+    return p
+
+
+def deflactar_ingresos_constantes(
+    df: pd.DataFrame,
+    df_ipc: pd.DataFrame | None,
+    region_ipc: str = REGION_IPC_DEFAULT,
+) -> tuple[pd.DataFrame, dict]:
+    serie_ipc = _preparar_serie_ipc(df_ipc, region=region_ipc)
+
+    if PERIODO_BASE_CONSTANTE in serie_ipc.index:
+        periodo_base_cod = PERIODO_BASE_CONSTANTE
+    else:
+        periodo_base_cod = str(serie_ipc.index.max())
+
+    periodo_base_txt = _formatear_periodo_es(periodo_base_cod)
+    ipc_base = float(serie_ipc.loc[periodo_base_cod])
+    if ipc_base <= 0:
+        raise RuntimeError(
+            f"El índice IPC base ({ipc_base}) en '{periodo_base_cod}' no es válido."
+        )
+
+    out = df.copy()
+    ediciones_en_base = sorted(
+        out["Edicion_Cat"].dropna().astype(str).unique().tolist()
+    )
+    ediciones_sin_mes = [
+        e for e in ediciones_en_base if e not in MES_CAMPO_EDICION
+    ]
+    if ediciones_sin_mes:
+        raise RuntimeError(
+            f"Ediciones sin mes de campo asignado en MES_CAMPO_EDICION: {ediciones_sin_mes}."
+        )
+
+    out["_periodo_campo"] = out["Edicion_Cat"].astype(str).map(MES_CAMPO_EDICION)
+    out["_ipc_edicion"] = out["_periodo_campo"].map(serie_ipc)
+
+    faltantes = sorted(
+        out.loc[out["_ipc_edicion"].isna(), "Edicion_Cat"].astype(str).unique().tolist()
+    )
+    if faltantes:
+        raise RuntimeError(
+            f"Faltan valores de IPC en la serie para las ediciones: {faltantes}"
+        )
+
+    out["_factor_deflactor"] = ipc_base / out["_ipc_edicion"].astype(float)
+    out["Ing_Fam_Real"] = out["Ing_Fam_Nominal"] * out["_factor_deflactor"]
+    out["Ing_Ind_Real"] = out["Ing_Ind_Nominal"] * out["_factor_deflactor"]
 
     meta_ipc = {
-        "region_ipc": region_ipc,
-        "periodo_solicitado": periodo_base,
-        "base_monetaria": f"{meses_es.get(mes, mes)} {anio} ({periodo_efectivo})",
-        "periodo_base": periodo_efectivo,
+        "precios_constantes": True,
+        "base_monetaria": periodo_base_txt,
+        "periodo_base": periodo_base_cod,
         "ipc_base": round(ipc_base, 4),
+        "fuente_ipc": f"IPC Región {region_ipc} - INDEC (Nivel General, Índice)",
     }
-    return out, meta_ipc
+    return (
+        out.drop(columns=["_periodo_campo", "_ipc_edicion", "_factor_deflactor"]),
+        meta_ipc,
+    )
+
+
+def procesar_base_epres(
+    df_raw: pd.DataFrame,
+    df_ipc: pd.DataFrame | None,
+    region_ipc: str = REGION_IPC_DEFAULT,
+) -> tuple[pd.DataFrame, dict]:
+    df = df_raw.copy()
+
+    col_ed = "Edicion" if "Edicion" in df.columns else "Edicion_Cat"
+    ediciones_presentes = [
+        e for e in ORDEN_EDICIONES if e in df[col_ed].astype(str).unique()
+    ]
+    otras = [
+        e
+        for e in df[col_ed].dropna().astype(str).unique()
+        if e not in ediciones_presentes
+    ]
+    categorias_ed = ediciones_presentes + sorted(otras)
+    df["Edicion_Cat"] = pd.Categorical(
+        df[col_ed].astype(str), categories=categorias_ed, ordered=True
+    )
+
+    for col_p in ["PONDH", "PONDPGE"]:
+        if col_p in df.columns:
+            df[col_p] = pd.to_numeric(df[col_p], errors="coerce").fillna(1.0)
+        else:
+            df[col_p] = 1.0
+
+    df["Ing_Fam_Nominal"] = (
+        imputar_tramo_ingreso(df["s4p14_IngresoFamiliar"])
+        if "s4p14_IngresoFamiliar" in df.columns
+        else np.nan
+    )
+    df["Ing_Ind_Nominal"] = (
+        imputar_tramo_ingreso(df["s4p15_IngresoIndividual"])
+        if "s4p15_IngresoIndividual" in df.columns
+        else np.nan
+    )
+    df, meta_ipc = deflactar_ingresos_constantes(df, df_ipc, region_ipc=region_ipc)
+
+    if "Ind_Vulnerabilidad_Eco" in df.columns:
+        df["Vuln_Eco_Pond"] = (
+            pd.to_numeric(df["Ind_Vulnerabilidad_Eco"], errors="coerce").fillna(0.0)
+        )
+    else:
+        insuf = pd.Series(0.0, index=df.index)
+        if "s4p4_CapacidadAhorro" in df.columns:
+            txt_ah = df["s4p4_CapacidadAhorro"].astype(str).str.lower()
+            insuf = np.where(
+                txt_ah.str.contains("no les alcanza|dificultad", na=False), 1.0, 0.0
+            )
+
+        hambre = (
+            np.where(_es_afirmativo(df["s4p5_Hambre"]), 2.0, 0.0)
+            if "s4p5_Hambre" in df.columns
+            else 0.0
+        )
+
+        cols_asist = [c for c in df.columns if c.startswith("s4p2_")]
+        asist = (
+            sum(_es_afirmativo(df[c]).astype(float) for c in cols_asist)
+            if cols_asist
+            else 0.0
+        )
+        df["Vuln_Eco_Pond"] = (
+            pd.Series(insuf, index=df.index) + hambre + asist
+        ).clip(0, ESCALA_VULNERABILIDAD)
+
+    df["Estrato_Vulnerabilidad"] = pd.cut(
+        df["Vuln_Eco_Pond"],
+        bins=[-0.1, 0.5, 2.5, float(ESCALA_VULNERABILIDAD) + 1],
+        labels=[
+            "Sin vulnerabilidad (0)",
+            "Vulnerabilidad moderada (1–2)",
+            f"Vulnerabilidad alta (3–{ESCALA_VULNERABILIDAD})",
+        ],
+    )
+
+    if "Ind_Solvencia_Hogar" in df.columns:
+        df["Solvencia_Pond"] = (
+            pd.to_numeric(df["Ind_Solvencia_Hogar"], errors="coerce").fillna(0.0)
+        )
+    else:
+        cols_equip = [c for c in df.columns if c.startswith("s4p10_")]
+        equip = (
+            sum(_es_afirmativo(df[c]).astype(float) for c in cols_equip)
+            if cols_equip
+            else 0.0
+        )
+        auto = (
+            _es_afirmativo(df["s4p11_Auto"]).astype(float)
+            if "s4p11_Auto" in df.columns
+            else 0.0
+        )
+        dom = (
+            _es_afirmativo(df["s4p13_personalDomestico"]).astype(float)
+            if "s4p13_personalDomestico" in df.columns
+            else 0.0
+        )
+        cols_ajuste = [
+            c
+            for c in [
+                "s4p3_Descapitalización",
+                "s4p3_Refinanciamiento",
+                "s4p3_Endeudamiento",
+            ]
+            if c in df.columns
+        ]
+        sin_ajuste = (
+            sum(_es_negativo(df[c]).astype(float) for c in cols_ajuste)
+            if cols_ajuste
+            else 0.0
+        )
+        df["Solvencia_Pond"] = (equip + auto + dom + sin_ajuste).clip(
+            0, ESCALA_SOLVENCIA
+        )
+
+    df["Estrato_Solvencia"] = pd.cut(
+        df["Solvencia_Pond"],
+        bins=[-0.1, 6.5, 11.5, float(ESCALA_SOLVENCIA) + 1],
+        labels=[
+            "Solvencia baja (0–6)",
+            "Solvencia media (7–11)",
+            f"Solvencia alta (12–{ESCALA_SOLVENCIA})",
+        ],
+    )
+
+    meta = {
+        **meta_ipc,
+        "registros": int(len(df)),
+        "ediciones": categorias_ed,
+        "escala_vuln": ESCALA_VULNERABILIDAD,
+        "escala_solv": ESCALA_SOLVENCIA,
+    }
+    return df, meta
