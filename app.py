@@ -48,6 +48,21 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cargar_y_procesar(
+    sheet_name: str | None,
+    indec_token: str | None,
+    indec_region: str,
+):
+    df_raw = cargar_base_desde_data(sheet_name=sheet_name)
+    if df_raw.empty:
+        return df_raw, None, None
+    df_ipc = obtener_serie_ipc(token=indec_token, region=indec_region)
+    df_proc, meta = procesar_base_epres(df_raw, df_ipc)
+    return df_proc, df_ipc, meta
+
+
 sheet_name = None
 indec_token = None
 indec_region = "Pampeana"
@@ -60,15 +75,16 @@ try:
 except Exception:
     pass
 
-with st.spinner("Cargando base EPRES, consultando IPC INDEC y calculando indicadores..."):
-    df_raw = cargar_base_desde_data(sheet_name=sheet_name)
+with st.spinner("Cargando base EPRES y serie IPC filtrada..."):
+    df_proc, df_ipc, meta = _cargar_y_procesar(
+        sheet_name=sheet_name,
+        indec_token=indec_token,
+        indec_region=indec_region,
+    )
 
-    if df_raw.empty:
-        st.warning("No se encontró ninguna base cargada en la carpeta `data/`.")
-        st.stop()
-
-    df_ipc = obtener_serie_ipc(token=indec_token, region=indec_region)
-    df_proc, meta = procesar_base_epres(df_raw, df_ipc)
+if df_proc is None or df_proc.empty:
+    st.warning("No se encontró ninguna base cargada en la carpeta `data/`.")
+    st.stop()
 
 with st.sidebar:
     st.markdown("### Filtros")
@@ -111,7 +127,7 @@ tab_ind1, tab_ind2, tab_inf = st.tabs(
 )
 
 with tab_ind1:
-    st.subheader(f"Vulnerabilidad económica del hogar · Escala 0–{ESCALA_VULNERABILIDAD}")
+    st.subheader(f"Vulnerabilidad económica del hogar · Escala 0–{ESCALA_VULNERABILABILIDAD}")
     v1, v2, v3, v4 = st.columns(4)
     with v1:
         st.metric(f"Vulnerabilidad actual (0–{ESCALA_VULNERABILIDAD})", fmt_num(resumen["vuln_actual"], dec=2))
