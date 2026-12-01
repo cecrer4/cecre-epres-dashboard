@@ -1,7 +1,8 @@
-streamlit>=1.38.0
-pandas>=2.2.0
-numpy>=1.26.0
-plotly>=5.24.0
-openpyxl>=3.1.5
-requests>=2.32.0
-fpdf2>=2.8.1
+streamlit
+pandas
+numpy
+plotly
+requests
+openpyxl
+fpdf2
+kaleido
