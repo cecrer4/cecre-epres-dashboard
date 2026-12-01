@@ -75,28 +75,44 @@ def deflactar_ingresos_constantes(df: pd.DataFrame, df_ipc: pd.DataFrame) -> tup
         df_ipc.assign(periodo=df_ipc["periodo"].astype(str).str.strip())
         .dropna(subset=["ipc"])
         .drop_duplicates("periodo")
+        .sort_values("periodo")
         .set_index("periodo")["ipc"]
         .astype(float)
     )
 
     if PERIODO_BASE_CONSTANTE in serie_ipc.index:
-        ipc_base = float(serie_ipc.loc[PERIODO_BASE_CONSTANTE])
+        periodo_base_cod = PERIODO_BASE_CONSTANTE
         periodo_base_txt = "Octubre 2026 (202610)"
     else:
-        periodo_base_txt = str(serie_ipc.index.max())
-        ipc_base = float(serie_ipc.loc[periodo_base_txt])
+        periodo_base_cod = str(serie_ipc.index.max())
+        periodo_base_txt = f"Último disponible ({periodo_base_cod})"
 
+    ipc_base = float(serie_ipc.loc[periodo_base_cod])
     if ipc_base <= 0:
-        raise RuntimeError("El índice IPC base debe ser mayor a cero.")
+        raise RuntimeError(f"El índice IPC base ({ipc_base}) en '{periodo_base_cod}' no es válido.")
 
     out = df.copy()
+    ediciones_en_base = sorted(out["Edicion_Cat"].dropna().astype(str).unique().tolist())
+    ediciones_sin_mes = [e for e in ediciones_en_base if e not in MES_CAMPO_EDICION]
+    if ediciones_sin_mes:
+        raise RuntimeError(
+            f"Ediciones sin mes de campo asignado en MES_CAMPO_EDICION: {ediciones_sin_mes}."
+        )
+
     out["_periodo_campo"] = out["Edicion_Cat"].astype(str).map(MES_CAMPO_EDICION)
     out["_ipc_edicion"] = out["_periodo_campo"].map(serie_ipc)
 
-    print("=== PERIODOS DISPONIBLES EN SERIE_IPC ===", list(serie_ipc.index))
+    ediciones_con_fallback: list[str] = []
     if out["_ipc_edicion"].isna().any():
-        faltantes = sorted(out.loc[out["_ipc_edicion"].isna(), "Edicion_Cat"].astype(str).unique().tolist())
-        raise RuntimeError(f"Faltan valores de IPC en la serie para las ediciones: {faltantes}")
+        for idx, fila in out[out["_ipc_edicion"].isna()].iterrows():
+            ed = str(fila["Edicion_Cat"])
+            per = str(fila["_periodo_campo"])
+            anteriores = [p for p in serie_ipc.index if str(p) <= per]
+            per_usado = str(anteriores[-1]) if anteriores else str(serie_ipc.index.max())
+            out.at[idx, "_ipc_edicion"] = float(serie_ipc.loc[per_usado])
+            etiqueta = f"{ed}({per})->{per_usado}"
+            if etiqueta not in ediciones_con_fallback:
+                ediciones_con_fallback.append(etiqueta)
 
     out["_factor_deflactor"] = ipc_base / out["_ipc_edicion"].astype(float)
     out["Ing_Fam_Real"] = out["Ing_Fam_Nominal"] * out["_factor_deflactor"]
@@ -107,6 +123,8 @@ def deflactar_ingresos_constantes(df: pd.DataFrame, df_ipc: pd.DataFrame) -> tup
         "base_monetaria": periodo_base_txt,
         "ipc_base": ipc_base,
         "fuente_ipc": "IPC Región Pampeana - INDEC",
+        "periodos_ipc_disponibles": list(serie_ipc.index),
+        "ediciones_ipc_fallback": ediciones_con_fallback,
     }
     return out.drop(columns=["_periodo_campo", "_ipc_edicion", "_factor_deflactor"]), meta_ipc
 
@@ -159,7 +177,11 @@ def procesar_base_epres(df_raw: pd.DataFrame, df_ipc: pd.DataFrame) -> tuple[pd.
     df["Estrato_Vulnerabilidad"] = pd.cut(
         df["Vuln_Eco_Pond"],
         bins=[-0.1, 0.5, 2.5, float(ESCALA_VULNERABILIDAD) + 1],
-        labels=["Sin vulnerabilidad (0)", "Vulnerabilidad moderada (1–2)", f"Vulnerabilidad alta (3–{ESCALA_VULNERABILIDAD})"],
+        labels=[
+            "Sin vulnerabilidad (0)",
+            "Vulnerabilidad moderada (1–2)",
+            f"Vulnerabilidad alta (3–{ESCALA_VULNERABILIDAD})",
+        ],
     )
 
     if "Ind_Solvencia_Hogar" in df.columns:
