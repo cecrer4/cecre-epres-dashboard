@@ -10,6 +10,16 @@ import streamlit as st
 BASE_URL_INDEC = "https://api.indec.gob.ar/v1"
 ENDPOINT_IPC = "/ipc_nacional"
 
+PERIODOS_CAMPO_Y_BASE = [
+    "202404",  # A-24
+    "202408",  # B-24
+    "202504",  # C-25
+    "202510",  # D-25
+    "202602",  # A-26
+    "202608",  # B-26
+    "202610",  # Base constante Octubre 2026
+]
+
 
 def _resolver_token(token: str | None = None) -> str:
     if token and str(token).strip():
@@ -40,37 +50,6 @@ def _resolver_token(token: str | None = None) -> str:
         "No se encontró el JWT Token del INDEC. Configurá INDEC_TOKEN en GitHub Secrets / entorno "
         "o [indec] token en Streamlit Secrets."
     )
-
-
-def _descargar_pagina_ipc(
-    url: str,
-    headers: dict[str, str],
-    limit: int = 1000,
-    offset: int = 0,
-    periodo_desde: str | None = None,
-) -> list[dict[str, Any]]:
-    params: dict[str, Any] = {
-        "limit": min(limit, 1000),
-        "offset": offset,
-    }
-    if periodo_desde:
-        params["periodo"] = f"gte.{periodo_desde}"
-
-    resp = requests.get(url, headers=headers, params=params, timeout=10)
-    if resp.status_code >= 400:
-        detalle = resp.text[:400].replace("\n", " ")
-        raise RuntimeError(
-            f"Error HTTP {resp.status_code} en {url} (offset={offset}). Respuesta: {detalle}"
-        )
-
-    data = resp.json()
-    if isinstance(data, list):
-        return data
-    if isinstance(data, dict):
-        for clave in ("data", "results", "items", "rows"):
-            if isinstance(data.get(clave), list):
-                return data[clave]
-    return []
 
 
 def _seleccionar_columna(columnas: list[str], candidatos: list[str]) -> str | None:
@@ -113,12 +92,41 @@ def _filtrar_region_si_aplica(df: pd.DataFrame, region: str) -> pd.DataFrame:
     return df
 
 
+def _consultar_endpoint_filtrado(
+    url: str,
+    headers: dict[str, str],
+    periodos: list[str],
+    filtro_extra: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    # Sintaxis PostgREST: ?periodo=in.(202404,202408,...)
+    params: dict[str, Any] = {
+        "periodo": f"in.({','.join(periodos)})",
+        "limit": 1000,
+        "offset": 0,
+    }
+    if filtro_extra:
+        params.update(filtro_extra)
+
+    resp = requests.get(url, headers=headers, params=params, timeout=10)
+    if resp.status_code >= 400:
+        detalle = resp.text[:300].replace("\n", " ")
+        raise RuntimeError(f"HTTP {resp.status_code}: {detalle}")
+
+    data = resp.json()
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for clave in ("data", "results", "items", "rows"):
+            if isinstance(data.get(clave), list):
+                return data[clave]
+    return []
+
+
 @st.cache_data(ttl=3600, show_spinner=False)
-def _consultar_ipc_cacheado(
+def _obtener_ipc_rapido(
     jwt_token: str,
     region: str = "Pampeana",
-    periodo_desde: str = "202401",
-    max_paginas: int = 25,
+    periodos_tuple: tuple[str, ...] = tuple(PERIODOS_CAMPO_Y_BASE),
 ) -> pd.DataFrame:
     url = f"{BASE_URL_INDEC}{ENDPOINT_IPC}"
     headers = {
@@ -126,31 +134,40 @@ def _consultar_ipc_cacheado(
         "Accept": "application/json",
     }
 
-    filas_totales: list[dict[str, Any]] = []
-    offset = 0
-    page_size = 1000
+    periodos = list(periodos_tuple)
+    filas: list[dict[str, Any]] = []
 
-    for _ in range(max_paginas):
-        lote = _descargar_pagina_ipc(
+    # 1) Intento rápido filtrando por región en el servidor si aplica
+    if region:
+        for col_posible in ("region", "descripcion", "ambito"):
+            try:
+                lote = _consultar_endpoint_filtrado(
+                    url=url,
+                    headers=headers,
+                    periodos=periodos,
+                    filtro_extra={col_posible: f"ilike.*{region.strip()}*"},
+                )
+                if lote:
+                    filas = lote
+                    break
+            except Exception:
+                continue
+
+    # 2) Fallback: traer solo los períodos exactos sin filtro extra de columna
+    if not filas:
+        filas = _consultar_endpoint_filtrado(
             url=url,
             headers=headers,
-            limit=page_size,
-            offset=offset,
-            periodo_desde=periodo_desde,
+            periodos=periodos,
+            filtro_extra=None,
         )
-        if not lote:
-            break
-        filas_totales.extend(lote)
-        if len(lote) < page_size:
-            break
-        offset += page_size
 
-    if not filas_totales:
+    if not filas:
         raise RuntimeError(
-            f"El endpoint {url} no devolvió registros para período >= {periodo_desde}."
+            f"El endpoint {url} no devolvió registros para los períodos {periodos}."
         )
 
-    df_raw = pd.DataFrame(filas_totales)
+    df_raw = pd.DataFrame(filas)
     df_reg = _filtrar_region_si_aplica(df_raw, region=region)
 
     col_periodo = _seleccionar_columna(
@@ -200,11 +217,12 @@ def _consultar_ipc_cacheado(
 def obtener_serie_ipc(
     token: str | None = None,
     region: str = "Pampeana",
-    periodo_desde: str = "202401",
+    periodos: list[str] | None = None,
 ) -> pd.DataFrame:
     jwt_token = _resolver_token(token)
-    return _consultar_ipc_cacheado(
+    lista_per = tuple(periodos) if periodos else tuple(PERIODOS_CAMPO_Y_BASE)
+    return _obtener_ipc_rapido(
         jwt_token=jwt_token,
         region=region,
-        periodo_desde=periodo_desde,
+        periodos_tuple=lista_per,
     )
