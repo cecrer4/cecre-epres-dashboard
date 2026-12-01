@@ -1,10 +1,6 @@
 from __future__ import annotations
 
-import json
 import re
-from pathlib import Path
-from typing import Any
-
 import numpy as np
 import pandas as pd
 
@@ -66,14 +62,7 @@ def imputar_tramo_ingreso(serie: pd.Series) -> pd.Series:
         if isinstance(val, (int, float, np.number)):
             return float(val)
         txt = str(val).strip()
-        if not txt or txt.lower() in {
-            "nc",
-            "ns/nc",
-            "nan",
-            "none",
-            "no contesta",
-            "no sabe",
-        }:
+        if not txt or txt.lower() in {"nc", "ns/nc", "nan", "none", "no contesta", "no sabe"}:
             return np.nan
         if "sin ingreso" in txt.lower():
             return 0.0
@@ -86,13 +75,7 @@ def imputar_tramo_ingreso(serie: pd.Series) -> pd.Series:
         low = txt.lower()
         if "menos de" in low or "hasta" in low or "<" in low:
             return 0.5 * nums[0]
-        if (
-            "más de" in low
-            or "mas de" in low
-            or ">" in low
-            or "o más" in low
-            or "o mas" in low
-        ):
+        if "más de" in low or "mas de" in low or ">" in low or "o más" in low or "o mas" in low:
             return 1.25 * nums[-1]
         if len(nums) >= 2:
             return 0.5 * (nums[0] + nums[1])
@@ -105,10 +88,6 @@ def _preparar_serie_ipc(
     df_ipc: pd.DataFrame | None,
     region: str = REGION_IPC_DEFAULT,
 ) -> pd.Series:
-    """
-    Devuelve una Serie indexada por periodo ('YYYYMM') con valores de número índice
-    ('Nivel General', tipo_de_indicador == 'Indice', region indicada).
-    """
     if df_ipc is None or df_ipc.empty:
         df_ipc = obtener_serie_ipc(region=region)
 
@@ -165,7 +144,7 @@ def _formatear_periodo_es(periodo_yyyymm: str) -> str:
 
 def deflactar_ingresos_constantes(
     df: pd.DataFrame,
-    df_ipc: pd.DataFrame | None,
+    df_ipc: pd.DataFrame | None = None,
     region_ipc: str = REGION_IPC_DEFAULT,
 ) -> tuple[pd.DataFrame, dict]:
     serie_ipc = _preparar_serie_ipc(df_ipc, region=region_ipc)
@@ -354,11 +333,3 @@ def procesar_base_epres(
         "escala_solv": ESCALA_SOLVENCIA,
     }
     return df, meta
-
-
-def guardar_json(payload: dict[str, Any], ruta: str | Path) -> Path:
-    path = Path(ruta)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
-    return path
