@@ -152,6 +152,8 @@ def obtener_serie_ipc(
 
     df_raw = pd.DataFrame(filas_totales)
     df_reg = _filtrar_region_si_aplica(df_raw, region=region)
+    print("=== COLUMNAS CRUDAS /ipc_nacional ===", list(df_reg.columns))
+    print(df_reg.head(15).to_string())
 
     col_periodo = _seleccionar_columna(
         list(df_reg.columns),
