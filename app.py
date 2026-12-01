@@ -374,3 +374,12 @@ with tab_inf:
                             ),
                             height=360,
                         )
+with st.expander("🔍 Diagnóstico IPC y Deflactor (temporal)", expanded=True):
+    st.write("**Metadatos IPC (`meta`):**", meta)
+    st.write("**Serie `df_ipc` utilizada:**")
+    st.dataframe(df_ipc, use_container_width=True)
+    st.write("**Mediana nominal vs. real por edición:**")
+    st.dataframe(
+        df_proc.groupby("Edicion_Cat", observed=True)[["Ing_Fam_Nominal", "Ing_Fam_Real"]].median(),
+        use_container_width=True,
+    )
