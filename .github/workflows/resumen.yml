@@ -44,3 +44,25 @@ jobs:
           git add resumen_para_informe.txt
           git diff --staged --quiet || git commit -m "Actualizar resumen_para_informe.txt [skip ci]"
           git push
+
+          - name: Inspeccionar IPC 202609 y 202610
+        env:
+          INDEC_TOKEN: ${{ secrets.INDEC_TOKEN }}
+        run: |
+          python -c "
+          import os, requests, pandas as pd
+          t = os.environ['INDEC_TOKEN'].removeprefix('Bearer ').strip()
+          r = requests.get(
+              'https://api.indec.gob.ar/v1/ipc_nacional',
+              headers={'Authorization': f'Bearer {t}', 'Accept': 'application/json'},
+              params={'periodo': 'in.(202609,202610)', 'limit': 1000},
+              timeout=25
+          )
+          r.raise_for_status()
+          data = r.json()
+          rows = data if isinstance(data, list) else data.get('data') or data.get('results') or []
+          df = pd.DataFrame(rows)
+          print('COLUMNAS:', list(df.columns))
+          print('TOTAL FILAS:', len(df))
+          print(df.to_string())
+          "
