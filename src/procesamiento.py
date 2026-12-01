@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
+from typing import Any
+
 import numpy as np
 import pandas as pd
 
@@ -62,7 +66,14 @@ def imputar_tramo_ingreso(serie: pd.Series) -> pd.Series:
         if isinstance(val, (int, float, np.number)):
             return float(val)
         txt = str(val).strip()
-        if not txt or txt.lower() in {"nc", "ns/nc", "nan", "none", "no contesta", "no sabe"}:
+        if not txt or txt.lower() in {
+            "nc",
+            "ns/nc",
+            "nan",
+            "none",
+            "no contesta",
+            "no sabe",
+        }:
             return np.nan
         if "sin ingreso" in txt.lower():
             return 0.0
@@ -75,7 +86,13 @@ def imputar_tramo_ingreso(serie: pd.Series) -> pd.Series:
         low = txt.lower()
         if "menos de" in low or "hasta" in low or "<" in low:
             return 0.5 * nums[0]
-        if "más de" in low or "mas de" in low or ">" in low or "o más" in low or "o mas" in low:
+        if (
+            "más de" in low
+            or "mas de" in low
+            or ">" in low
+            or "o más" in low
+            or "o mas" in low
+        ):
             return 1.25 * nums[-1]
         if len(nums) >= 2:
             return 0.5 * (nums[0] + nums[1])
@@ -89,7 +106,7 @@ def _preparar_serie_ipc(
     region: str = REGION_IPC_DEFAULT,
 ) -> pd.Series:
     """
-    Devuelve una Serie indexada por periodo ('YYYYMM') con valores de índice
+    Devuelve una Serie indexada por periodo ('YYYYMM') con valores de número índice
     ('Nivel General', tipo_de_indicador == 'Indice', region indicada).
     """
     if df_ipc is None or df_ipc.empty:
@@ -97,7 +114,6 @@ def _preparar_serie_ipc(
 
     df_clean = df_ipc.copy()
 
-    # Si viene con estructura cruda de /ipc_nacional, filtra estrictamente Nivel General e Indice
     if "tipo_de_indicador" in df_clean.columns:
         df_clean = df_clean[
             df_clean["tipo_de_indicador"].astype(str).str.strip() == "Indice"
@@ -111,9 +127,7 @@ def _preparar_serie_ipc(
             df_clean["codigo"].astype(str).str.strip().isin({"0", "00"})
         ]
     if "region" in df_clean.columns:
-        df_clean = df_clean[
-            df_clean["region"].astype(str).str.strip() == region
-        ]
+        df_clean = df_clean[df_clean["region"].astype(str).str.strip() == region]
 
     col_valor = "ipc" if "ipc" in df_clean.columns else "valor"
     if "periodo" not in df_clean.columns or col_valor not in df_clean.columns:
@@ -124,8 +138,6 @@ def _preparar_serie_ipc(
     df_clean["periodo"] = df_clean["periodo"].astype(str).str.strip()
     df_clean["_idx_val"] = pd.to_numeric(df_clean[col_valor], errors="coerce")
     df_clean = df_clean.dropna(subset=["periodo", "_idx_val"])
-
-    # Un número índice base Dic 2016 = 100 en 2024-2026 está >= 100 (evita confundir con tasas/variaciones)
     df_clean = df_clean[df_clean["_idx_val"] >= 100.0]
 
     if df_clean.empty:
@@ -133,13 +145,12 @@ def _preparar_serie_ipc(
             f"La serie del IPC está vacía tras filtrar Nivel General / Indice para '{region}'."
         )
 
-    serie_ipc = (
+    return (
         df_clean.drop_duplicates("periodo", keep="last")
         .sort_values("periodo")
         .set_index("periodo")["_idx_val"]
         .astype(float)
     )
-    return serie_ipc
 
 
 def _formatear_periodo_es(periodo_yyyymm: str) -> str:
@@ -175,9 +186,7 @@ def deflactar_ingresos_constantes(
     ediciones_en_base = sorted(
         out["Edicion_Cat"].dropna().astype(str).unique().tolist()
     )
-    ediciones_sin_mes = [
-        e for e in ediciones_en_base if e not in MES_CAMPO_EDICION
-    ]
+    ediciones_sin_mes = [e for e in ediciones_en_base if e not in MES_CAMPO_EDICION]
     if ediciones_sin_mes:
         raise RuntimeError(
             f"Ediciones sin mes de campo asignado en MES_CAMPO_EDICION: {ediciones_sin_mes}."
@@ -213,7 +222,7 @@ def deflactar_ingresos_constantes(
 
 def procesar_base_epres(
     df_raw: pd.DataFrame,
-    df_ipc: pd.DataFrame | None,
+    df_ipc: pd.DataFrame | None = None,
     region_ipc: str = REGION_IPC_DEFAULT,
 ) -> tuple[pd.DataFrame, dict]:
     df = df_raw.copy()
@@ -345,3 +354,11 @@ def procesar_base_epres(
         "escala_solv": ESCALA_SOLVENCIA,
     }
     return df, meta
+
+
+def guardar_json(payload: dict[str, Any], ruta: str | Path) -> Path:
+    path = Path(ruta)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+    return path
