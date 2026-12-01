@@ -1,234 +1,3 @@
-from __future__ import annotations
-
-import streamlit as st
-
-from src.api_indec import obtener_serie_ipc
-from src.cargador_datos import cargar_base_desde_data
-from src.config import ESCALA_SOLVENCIA, ESCALA_VULNERABILIDAD, PALETA
-from src.estilo import fmt_num, fmt_pct, inyectar_css, mostrar, mostrar_tabla
-from src.graficos import (
-    grafico_apilado_estratos,
-    grafico_barras_horizontales,
-    grafico_evolucion_solvencia,
-    grafico_evolucion_vulnerabilidad,
-    grafico_ingreso_real,
-    grafico_multiserie_dimension,
-    grafico_por_clase,
-)
-from src.metricas_eda import (
-    construir_tabulado,
-    distribucion_niveles_por_edicion,
-    estrategias_ajuste_ponderadas,
-    fuentes_ingreso_ponderadas,
-    resumen_indicadores,
-    resumen_por_clase_social,
-    serie_por_dimension_edicion,
-)
-from src.procesamiento import procesar_base_epres
-from src.reporte_pdf import construir_secciones_informe_completo, generar_pdf_a4
-
-st.set_page_config(
-    page_title="Monitor Socioeconómico EPRES - CeCRE",
-    page_icon="📊",
-    layout="wide",
-)
-
-inyectar_css()
-
-st.markdown(
-    f"""
-    <div class="banner-cecre">
-        <h1>Monitor Socioeconómico EPRES — CeCRE</h1>
-        <p>Exploración interactiva por indicadores: Vulnerabilidad económica (0–{ESCALA_VULNERABILIDAD}) y Solvencia del hogar (0–{ESCALA_SOLVENCIA})</p>
-        <span class="chip">✦ Indicador 1: Vulnerabilidad (0–{ESCALA_VULNERABILIDAD})</span>
-        <span class="chip">✦ Indicador 2: Solvencia (0–{ESCALA_SOLVENCIA})</span>
-        <span class="chip">✦ Informe A4 en vivo</span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def _cargar_y_procesar(
-    sheet_name: str | None,
-    indec_token: str | None,
-    indec_region: str,
-):
-    df_raw = cargar_base_desde_data(sheet_name=sheet_name)
-    if df_raw.empty:
-        return df_raw, None, None
-    df_ipc = obtener_serie_ipc(token=indec_token, region=indec_region)
-    df_proc, meta = procesar_base_epres(df_raw, df_ipc)
-    return df_proc, df_ipc, meta
-
-
-sheet_name = None
-indec_token = None
-indec_region = "Pampeana"
-try:
-    if "drive" in st.secrets:
-        sheet_name = st.secrets["drive"].get("sheet_name")
-    if "indec" in st.secrets:
-        indec_token = st.secrets["indec"].get("token")
-        indec_region = st.secrets["indec"].get("region", "Pampeana")
-except Exception:
-    pass
-
-with st.spinner("Cargando base EPRES y serie IPC filtrada..."):
-    df_proc, df_ipc, meta = _cargar_y_procesar(
-        sheet_name=sheet_name,
-        indec_token=indec_token,
-        indec_region=indec_region,
-    )
-
-if df_proc is None or df_proc.empty:
-    st.warning("No se encontró ninguna base cargada en la carpeta `data/`.")
-    st.stop()
-
-with st.sidebar:
-    st.markdown("### Filtros")
-    ediciones_disp = [str(e) for e in df_proc["Edicion_Cat"].cat.categories]
-    ediciones_sel = st.multiselect("Ediciones", options=ediciones_disp, default=ediciones_disp)
-
-    tramos_disp = sorted(df_proc["EdadEncIntervalo"].dropna().unique().astype(str).tolist())
-    tramos_sel = st.multiselect("Tramo etario", options=tramos_disp, default=tramos_disp)
-
-    generos_disp = sorted(df_proc["s1p2_GeneroEnc"].dropna().unique().astype(str).tolist())
-    generos_sel = st.multiselect("Género", options=generos_disp, default=generos_disp)
-
-df_filt = df_proc.copy()
-if ediciones_sel:
-    df_filt = df_filt[df_filt["Edicion_Cat"].astype(str).isin(ediciones_sel)]
-if tramos_sel:
-    df_filt = df_filt[df_filt["EdadEncIntervalo"].astype(str).isin(tramos_sel)]
-if generos_sel:
-    df_filt = df_filt[df_filt["s1p2_GeneroEnc"].astype(str).isin(generos_sel)]
-if df_filt.empty:
-    df_filt = df_proc.copy()
-
-df_tab = construir_tabulado(df_filt, "Edicion_Cat", observed=True)
-df_dist = distribucion_niveles_por_edicion(df_filt, "Estrato_Solvencia")
-df_fuentes = fuentes_ingreso_ponderadas(df_filt)
-df_ajuste = estrategias_ajuste_ponderadas(df_filt)
-df_ing_gen = serie_por_dimension_edicion(df_filt, "s1p2_GeneroEnc", "Ing_Ind_Real")
-df_ing_edad = serie_por_dimension_edicion(df_filt, "EdadEncIntervalo", "Ing_Fam_Real")
-df_cls = resumen_por_clase_social(df_filt)
-df_gen_tab = construir_tabulado(df_filt, "s1p2_GeneroEnc", observed=True)
-df_edad_tab = construir_tabulado(df_filt, "EdadEncIntervalo", observed=True)
-resumen = resumen_indicadores(df_filt)
-
-tab_ind1, tab_ind2, tab_inf = st.tabs(
-    [
-        f"1 · Vulnerabilidad económica (0–{ESCALA_VULNERABILIDAD})",
-        f"2 · Solvencia del hogar (0–{ESCALA_SOLVENCIA})",
-        "3 · Informe y descarga PDF",
-    ]
-)
-
-with tab_ind1:
-    st.subheader(f"Vulnerabilidad económica del hogar · Escala 0–{ESCALA_VULNERABILIDAD}")
-    v1, v2, v3, v4 = st.columns(4)
-    with v1:
-        st.metric(f"Vulnerabilidad actual (0–{ESCALA_VULNERABILIDAD})", fmt_num(resumen["vuln_actual"], dec=2))
-    with v2:
-        st.metric("Sin vulnerabilidad (0 pts)", fmt_pct(resumen["sin_vuln_actual"], dec=1))
-    with v3:
-        st.metric("Ingreso familiar mediano real", fmt_num(resumen["ing_fam_actual"], dec=0, prefix="$"))
-    with v4:
-        st.metric("Registros analizados", fmt_num(resumen["n_total"], dec=0))
-
-    gv1, gv2 = st.columns(2)
-    with gv1:
-        mostrar(grafico_evolucion_vulnerabilidad(df_tab), height=390)
-    with gv2:
-        mostrar(grafico_ingreso_real(df_tab), height=390)
-
-    gv3, gv4 = st.columns(2)
-    with gv3:
-        mostrar(
-            grafico_barras_horizontales(
-                df_fuentes,
-                "Principales Fuentes de Ingreso del Hogar (%)",
-                PALETA["azul"],
-            ),
-            height=390,
-        )
-    with gv4:
-        mostrar(
-            grafico_barras_horizontales(
-                df_ajuste,
-                "Estrategias de Ajuste o Ayuda del Hogar (%)",
-                PALETA["turquesa"],
-            ),
-            height=390,
-        )
-
-    gv5, gv6 = st.columns(2)
-    with gv5:
-        mostrar(grafico_multiserie_dimension(df_ing_gen, "Ingreso Individual Real por Género ($)"), height=390)
-    with gv6:
-        mostrar(grafico_multiserie_dimension(df_ing_edad, "Ingreso Familiar Real por Tramo Etario ($)"), height=390)
-
-    st.markdown("#### Cuadro por edición — Vulnerabilidad e ingresos reales")
-    mostrar_tabla(
-        df_tab[
-            [
-                "Edicion_Cat",
-                "Casos_N",
-                "Vuln_Eco_Pond",
-                "Sin_Vuln_Pct",
-                "Vuln_Alta_Pct",
-                "Solvencia_Pond",
-                "Ing_Fam_Med_Pond",
-            ]
-        ],
-        dec=2,
-    )
-
-with tab_ind2:
-    st.subheader(f"Solvencia del hogar · Escala 0–{ESCALA_SOLVENCIA}")
-    s1, s2, s3 = st.columns(3)
-    with s1:
-        st.metric(f"Solvencia actual (0–{ESCALA_SOLVENCIA})", fmt_num(resumen["solv_actual"], dec=2))
-    with s2:
-        st.metric("Solvencia media + alta", fmt_pct(resumen["pct_media_alta"], dec=1))
-    with s3:
-        st.metric("Solvencia alta", fmt_pct(resumen["pct_alta"], dec=1))
-
-    gs1, gs2 = st.columns(2)
-    with gs1:
-        mostrar(grafico_evolucion_solvencia(df_tab), height=390)
-    with gs2:
-        mostrar(grafico_apilado_estratos(df_dist), height=390)
-
-    gs3, gs4 = st.columns(2)
-    with gs3:
-        mostrar(
-            grafico_por_clase(
-                df_cls,
-                "Vuln_Eco_Pond",
-                f"Vulnerabilidad Económica por Clase Autopercibida (0–{ESCALA_VULNERABILIDAD})",
-                PALETA["azul"],
-                y_max=max(2.2, float(df_cls["Vuln_Eco_Pond"].max() * 1.2)) if not df_cls.empty else 2.2,
-            ),
-            height=390,
-        )
-    with gs4:
-        mostrar(
-            grafico_por_clase(
-                df_cls,
-                "Solvencia_Pond",
-                f"Solvencia del Hogar por Clase Autopercibida (0–{ESCALA_SOLVENCIA})",
-                PALETA["esmeralda"],
-                y_max=float(ESCALA_SOLVENCIA + 1),
-            ),
-            height=390,
-        )
-
-    st.markdown("#### Distribución por estrato de solvencia (%)")
-    mostrar_tabla(df_dist, dec=1)
-
 with tab_inf:
     st.subheader("Informe Técnico y Análisis Socioeconómico — EPRES (CeCRE)")
     pdf_bytes = generar_pdf_a4(
@@ -240,9 +9,12 @@ with tab_inf:
         df_edad=df_edad_tab,
         df_cls=df_cls,
         meta=meta,
+        df_dist=df_dist,
+        df_ing_gen=df_ing_gen,
+        df_ing_edad=df_ing_edad,
     )
     st.download_button(
-        label="⬇ Descargar informe técnico completo (PDF A4)",
+        label="⬇ Descargar informe técnico completo con gráficos (PDF A4)",
         data=pdf_bytes,
         file_name="Informe_Tecnico_Socioeconomico_EPRES_CeCRE.pdf",
         mime="application/pdf",
@@ -307,3 +79,67 @@ with tab_inf:
                 )
             elif sec["tabla"] == "clase":
                 mostrar_tabla(df_cls, dec=2)
+
+            for bloque_g in sec.get("graficos", []):
+                if bloque_g == "fuentes_ajuste":
+                    c1, c2 = st.columns(2)
+                    with c1:
+                        mostrar(
+                            grafico_barras_horizontales(
+                                df_fuentes,
+                                "Principales Fuentes de Ingreso del Hogar (%)",
+                                PALETA["azul"],
+                            ),
+                            height=360,
+                        )
+                    with c2:
+                        mostrar(
+                            grafico_barras_horizontales(
+                                df_ajuste,
+                                "Estrategias de Ajuste o Ayuda del Hogar (%)",
+                                PALETA["turquesa"],
+                            ),
+                            height=360,
+                        )
+                elif bloque_g == "evolucion_vuln_ing":
+                    c1, c2 = st.columns(2)
+                    with c1:
+                        mostrar(grafico_evolucion_vulnerabilidad(df_tab), height=360)
+                    with c2:
+                        mostrar(grafico_ingreso_real(df_tab), height=360)
+                elif bloque_g == "evolucion_solv_estratos":
+                    c1, c2 = st.columns(2)
+                    with c1:
+                        mostrar(grafico_evolucion_solvencia(df_tab), height=360)
+                    with c2:
+                        mostrar(grafico_apilado_estratos(df_dist), height=360)
+                elif bloque_g == "genero_edad":
+                    c1, c2 = st.columns(2)
+                    with c1:
+                        mostrar(grafico_multiserie_dimension(df_ing_gen, "Ingreso Individual Real por Género ($)"), height=360)
+                    with c2:
+                        mostrar(grafico_multiserie_dimension(df_ing_edad, "Ingreso Familiar Real por Tramo Etario ($)"), height=360)
+                elif bloque_g == "clase_social":
+                    c1, c2 = st.columns(2)
+                    with c1:
+                        mostrar(
+                            grafico_por_clase(
+                                df_cls,
+                                "Vuln_Eco_Pond",
+                                f"Vulnerabilidad Económica por Clase Autopercibida (0–{ESCALA_VULNERABILIDAD})",
+                                PALETA["azul"],
+                                y_max=max(2.2, float(df_cls["Vuln_Eco_Pond"].max() * 1.2)) if not df_cls.empty else 2.2,
+                            ),
+                            height=360,
+                        )
+                    with c2:
+                        mostrar(
+                            grafico_por_clase(
+                                df_cls,
+                                "Solvencia_Pond",
+                                f"Solvencia del Hogar por Clase Autopercibida (0–{ESCALA_SOLVENCIA})",
+                                PALETA["esmeralda"],
+                                y_max=float(ESCALA_SOLVENCIA + 1),
+                            ),
+                            height=360,
+                        )
