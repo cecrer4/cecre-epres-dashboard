@@ -62,7 +62,7 @@ Descapitalización (venta/ahorros) 21.065700
 
 --- 6. DESAGREGACIÓN POR GÉNERO (ACUMULADO) ---
 s1p2_GeneroEnc  Casos_N  Hogares_Pond  Vuln_Eco_Pond  Sin_Vuln_Pct  Vuln_Alta_Pct  Solvencia_Pond  Ing_Fam_Med_Pond  Ing_Ind_Med_Pond
-         Mujer     1131 211690.717522       1.132004     14.173704       6.366494        6.877123      37649.920718      23221.026071
+         Mujer     1131 211690.717522       1.132004     14.173704       6.366494        6.877123      37530.448684      23221.026071
          Varón      700 132479.282478       1.091332     17.562925       6.567134        6.948846      38907.533876      27409.610685
 
 --- 7. INGRESO INDIVIDUAL REAL POR GÉNERO Y EDICIÓN ---
