@@ -3,7 +3,9 @@ from __future__ import annotations
 from datetime import date
 import io
 
+import matplotlib.pyplot as plt
 import pandas as pd
+import plotly.graph_objects as go
 from fpdf import FPDF
 
 from src.config import ESCALA_SOLVENCIA, ESCALA_VULNERABILIDAD, PALETA
@@ -37,36 +39,125 @@ def _a_latin1(texto: str) -> str:
     return texto.encode("latin-1", errors="replace").decode("latin-1")
 
 
-def _fig_a_png_buffer(fig, width: int = 920, height: int = 440) -> io.BytesIO | None:
+def _grafico_a_png_plotly(fig, width: int = 920, height: int = 440) -> io.BytesIO | None:
     if fig is None:
         return None
-    try:
-        fig_copia = fig.to_dict()
-        import plotly.graph_objects as go
+    f_clean = go.Figure(fig.to_dict())
+    f_clean.update_layout(
+        paper_bgcolor="white",
+        plot_bgcolor="white",
+        margin=dict(l=55, r=30, t=55, b=50),
+    )
+    img_bytes = f_clean.to_image(format="png", width=width, height=height, scale=2)
+    buf = io.BytesIO(img_bytes)
+    buf.seek(0)
+    return buf
 
-        f_clean = go.Figure(fig_copia)
-        f_clean.update_layout(
-            paper_bgcolor="white",
-            plot_bgcolor="white",
-            margin=dict(l=55, r=30, t=55, b=50),
-        )
-        img_bytes = f_clean.to_image(format="png", width=width, height=height, scale=2)
-        buf = io.BytesIO(img_bytes)
-        buf.seek(0)
-        return buf
-    except Exception:
+
+def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
+    """Respaldo en matplotlib a partir de los datos de la figura Plotly si kaleido falla."""
+    if fig is None or not getattr(fig, "data", None):
         return None
+
+    plt.rcParams["font.sans-serif"] = "DejaVu Sans"
+    fig_mpl, ax = plt.subplots(figsize=(8.5, 4.0), dpi=180)
+    fig_mpl.patch.set_facecolor("white")
+    ax.set_facecolor("white")
+
+    titulo = ""
+    if getattr(fig, "layout", None) and getattr(fig.layout, "title", None):
+        titulo = str(fig.layout.title.text or "")
+
+    for traza in fig.data:
+        tipo = getattr(traza, "type", "scatter")
+        nombre = str(getattr(traza, "name", "") or "")
+        mostrar_leyenda = bool(nombre) and getattr(fig.layout, "showlegend", True) is not False
+
+        if tipo == "bar":
+            orient = getattr(traza, "orientation", "v")
+            color = None
+            if getattr(traza, "marker", None) and getattr(traza.marker, "color", None):
+                color = traza.marker.color
+            if orient == "h":
+                y_vals = list(traza.y or [])
+                x_vals = [float(v) if v is not None else 0.0 for v in (traza.x or [])]
+                ax.barh(y_vals, x_vals, color=color, label=nombre if mostrar_leyenda else None)
+            else:
+                x_vals = [str(v) for v in (traza.x or [])]
+                y_vals = [float(v) if v is not None else 0.0 for v in (traza.y or [])]
+                ax.bar(x_vals, y_vals, color=color, label=nombre if mostrar_leyenda else None)
+        else:
+            x_vals = [str(v) for v in (traza.x or [])]
+            y_vals = [float(v) if v is not None else float("nan") for v in (traza.y or [])]
+            color = None
+            if getattr(traza, "line", None) and getattr(traza.line, "color", None):
+                color = traza.line.color
+            modo = str(getattr(traza, "mode", "lines+markers"))
+            marker = "o" if "markers" in modo else None
+            linestyle = "-" if "lines" in modo else ""
+            ax.plot(
+                x_vals,
+                y_vals,
+                marker=marker,
+                linestyle=linestyle,
+                color=color,
+                linewidth=2,
+                label=nombre if mostrar_leyenda else None,
+            )
+
+    if titulo:
+        ax.set_title(titulo, fontsize=10.5, fontweight="bold", color="#0F172A", pad=10)
+    ax.grid(axis="y", linestyle="--", alpha=0.35)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    plt.xticks(rotation=25, ha="right", fontsize=8)
+    plt.yticks(fontsize=8)
+
+    _, labels = ax.get_legend_handles_labels()
+    if labels:
+        ax.legend(fontsize=7.5, frameon=False)
+
+    fig_mpl.tight_layout()
+    buf = io.BytesIO()
+    fig_mpl.savefig(buf, format="png", dpi=180)
+    plt.close(fig_mpl)
+    buf.seek(0)
+    return buf
+
+
+def _fig_a_png_buffer(fig, width: int = 920, height: int = 440) -> tuple[io.BytesIO | None, str | None]:
+    try:
+        buf = _grafico_a_png_plotly(fig, width=width, height=height)
+        if buf is not None:
+            return buf, None
+    except Exception as exc_plotly:
+        err_plotly = str(exc_plotly)
+    else:
+        err_plotly = "Sin figura"
+
+    try:
+        buf_mpl = _grafico_a_png_matplotlib(fig)
+        if buf_mpl is not None:
+            return buf_mpl, None
+    except Exception as exc_mpl:
+        return None, f"Plotly: {err_plotly} | Matplotlib: {exc_mpl}"
+
+    return None, f"Plotly: {err_plotly}"
 
 
 def _insertar_grafico_pdf(pdf: FPDF, fig, ancho_mm: float = 180.0, alto_mm: float = 86.0) -> None:
-    buf = _fig_a_png_buffer(fig)
-    if buf is None:
-        return
+    buf, err = _fig_a_png_buffer(fig)
     if pdf.get_y() + alto_mm + 8 > 280:
         pdf.add_page()
     pdf.ln(2)
-    x_centrado = (210.0 - ancho_mm) / 2.0
-    pdf.image(buf, x=x_centrado, w=ancho_mm)
+    if buf is not None:
+        x_centrado = (210.0 - ancho_mm) / 2.0
+        pdf.image(buf, x=x_centrado, w=ancho_mm)
+    else:
+        pdf.set_font("Helvetica", "I", 8.5)
+        pdf.set_text_color(180, 40, 40)
+        pdf.multi_cell(0, 5, _a_latin1(f"[No se pudo renderizar el grafico en PNG: {err or 'error desconocido'}]"))
+        pdf.set_text_color(15, 23, 42)
     pdf.ln(4)
 
 
@@ -437,7 +528,6 @@ def generar_pdf_a4(
                 pdf.ln()
             pdf.ln(3)
 
-        # Inserción de los mismos gráficos del dashboard por sección
         for bloque_g in sec.get("graficos", []):
             if bloque_g == "fuentes_ajuste":
                 if df_fuentes is not None and not df_fuentes.empty:
