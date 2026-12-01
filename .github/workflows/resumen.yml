@@ -34,7 +34,7 @@ jobs:
       - name: Ejecutar script de resumen
         env:
           PYTHONPATH: .
-          INDEC_API_TOKEN: ${{ secrets.INDEC_API_TOKEN }}
+          INDEC_TOKEN: ${{ secrets.INDEC_TOKEN }}
         run: python exportar_resumen_informe.py
 
       - name: Subir resumen_para_informe.txt al repositorio
