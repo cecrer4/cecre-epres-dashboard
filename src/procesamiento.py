@@ -125,7 +125,6 @@ def procesar_base_epres(df_raw: pd.DataFrame, df_ipc: pd.DataFrame) -> tuple[pd.
         else:
             df[col_p] = 1.0
 
-    # 1. Ingresos nominales imputados y deflactados obligatoriamente
     df["Ing_Fam_Nominal"] = (
         imputar_tramo_ingreso(df["s4p14_IngresoFamiliar"])
         if "s4p14_IngresoFamiliar" in df.columns
@@ -138,7 +137,6 @@ def procesar_base_epres(df_raw: pd.DataFrame, df_ipc: pd.DataFrame) -> tuple[pd.
     )
     df, meta_ipc = deflactar_ingresos_constantes(df, df_ipc)
 
-    # 2. Indicador 1: Vulnerabilidad Económica (0 a 8)
     if "Ind_Vulnerabilidad_Eco" in df.columns:
         df["Vuln_Eco_Pond"] = pd.to_numeric(df["Ind_Vulnerabilidad_Eco"], errors="coerce").fillna(0.0)
     else:
@@ -163,7 +161,6 @@ def procesar_base_epres(df_raw: pd.DataFrame, df_ipc: pd.DataFrame) -> tuple[pd.
         labels=["Sin vulnerabilidad (0)", "Vulnerabilidad moderada (1–2)", f"Vulnerabilidad alta (3–{ESCALA_VULNERABILIDAD})"],
     )
 
-    # 3. Indicador 2: Solvencia del Hogar (0 a 16)
     if "Ind_Solvencia_Hogar" in df.columns:
         df["Solvencia_Pond"] = pd.to_numeric(df["Ind_Solvencia_Hogar"], errors="coerce").fillna(0.0)
     else:
