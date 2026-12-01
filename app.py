@@ -127,7 +127,7 @@ tab_ind1, tab_ind2, tab_inf = st.tabs(
 )
 
 with tab_ind1:
-    st.subheader(f"Vulnerabilidad económica del hogar · Escala 0–{ESCALA_VULNERABILABILIDAD}")
+    st.subheader(f"Vulnerabilidad económica del hogar · Escala 0–{ESCALA_VULNERABILIDAD}")
     v1, v2, v3, v4 = st.columns(4)
     with v1:
         st.metric(f"Vulnerabilidad actual (0–{ESCALA_VULNERABILIDAD})", fmt_num(resumen["vuln_actual"], dec=2))
