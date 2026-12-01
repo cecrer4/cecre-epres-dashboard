@@ -41,7 +41,7 @@ def generar_resumen_txt(
         raise RuntimeError("No se encontró ninguna base cargada en la carpeta data/.")
 
     df_ipc = obtener_serie_ipc(token=token_indec, region=region_indec)
-    df_proc, meta = procesar_base_epres(df_raw, df_ipc)
+    df_proc, meta = procesar_base_epres(df_raw, df_ipc, region_ipc=region_indec)
 
     resumen = resumen_indicadores(df_proc)
     df_tab = _safe_tabulado(df_proc, "Edicion_Cat")
