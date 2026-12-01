@@ -130,12 +130,13 @@ def estilizar(fig, height: int = 390):
     return fig
 
 
-def mostrar(fig, height: int = 390) -> None:
+def mostrar(fig, height: int = 390, key: str | None = None) -> None:
     st.plotly_chart(
         estilizar(fig, height),
         width="stretch",
         theme=None,
         config={"displaylogo": False, "displayModeBar": False, "responsive": True},
+        key=key,
     )
 
 
