@@ -3,11 +3,12 @@ from __future__ import annotations
 from datetime import date
 import io
 
+from fpdf import FPDF
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FuncFormatter
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-from fpdf import FPDF
 
 from src.config import ESCALA_SOLVENCIA, ESCALA_VULNERABILIDAD, PALETA
 from src.estilo import fmt_num, fmt_pct
@@ -100,16 +101,36 @@ def _a_categorias(seq) -> list[str]:
     return out
 
 
-def _resolver_color_traza(traza, fallback_idx: int = 0):
-    paleta_def = [
+def _paleta_extendida() -> list[str]:
+    return [
         PALETA.get("azul", "#1950A3"),
         PALETA.get("turquesa", "#0097B2"),
         PALETA.get("esmeralda", "#01A587"),
-        "#64748B",
-        "#F59E0B",
-        "#6366F1",
+        "#D97706",
+        "#7C3AED",
+        "#DC2626",
+        "#0284C7",
+        "#059669",
+        "#EA580C",
+        "#4F46E5",
+        "#BE123C",
+        "#0D9488",
+        "#B45309",
+        "#6D28D9",
+        "#1D4ED8",
+        "#15803D",
+        "#9333EA",
+        "#334155",
     ]
+
+
+def _resolver_color_traza(traza, fallback_idx: int = 0, total_trazas: int = 1):
+    paleta_def = _paleta_extendida()
     default_col = paleta_def[fallback_idx % len(paleta_def)]
+
+    # Si hay muchas series (ej. 17 tramos etarios), priorizar colores bien diferenciados
+    if total_trazas > 6:
+        return default_col
 
     tipo = getattr(traza, "type", "scatter")
     if tipo == "bar":
@@ -133,15 +154,23 @@ def _resolver_color_traza(traza, fallback_idx: int = 0):
     return default_col
 
 
+def _fmt_etiqueta_mpl(val: float, es_porcentaje: bool = False, es_moneda: bool = False) -> str:
+    if val is None or not np.isfinite(val):
+        return ""
+    if es_moneda or abs(val) >= 1000:
+        s = f"{val:,.0f}".replace(",", "§").replace(".", ",").replace("§", ".")
+        return f"${s}"
+    if es_porcentaje:
+        s = f"{val:,.1f}".replace(",", "§").replace(".", ",").replace("§", ".")
+        return f"{s}%"
+    s = f"{val:,.2f}".replace(",", "§").replace(".", ",").replace("§", ".")
+    return s
+
+
 def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
-    """Respaldo en matplotlib a partir de los datos de la figura Plotly si kaleido no está disponible."""
+    """Renderizado ejecutivo en matplotlib con leyenda inferior y etiquetas de datos en barras."""
     if fig is None or not getattr(fig, "data", None):
         return None
-
-    plt.rcParams["font.sans-serif"] = "DejaVu Sans"
-    fig_mpl, ax = plt.subplots(figsize=(8.5, 4.0), dpi=180)
-    fig_mpl.patch.set_facecolor("white")
-    ax.set_facecolor("white")
 
     titulo = ""
     if getattr(fig, "layout", None) and getattr(fig.layout, "title", None):
@@ -149,18 +178,47 @@ def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
 
     barmode = str(getattr(getattr(fig, "layout", None), "barmode", "") or "")
     show_legend_layout = getattr(getattr(fig, "layout", None), "showlegend", True)
+    n_series = len(fig.data)
+
+    # Contar series que realmente muestran leyenda
+    nombres_leyenda = [
+        str(getattr(t, "name", "") or "").strip()
+        for t in fig.data
+        if str(getattr(t, "name", "") or "").strip() and (show_legend_layout is not False)
+    ]
+    mostrar_leyenda_global = len(nombres_leyenda) > 1
+    ncols_leyenda = 5 if len(nombres_leyenda) >= 10 else (3 if len(nombres_leyenda) >= 4 else max(1, len(nombres_leyenda)))
+    legend_rows = max(1, (len(nombres_leyenda) + ncols_leyenda - 1) // ncols_leyenda) if mostrar_leyenda_global else 0
+
+    fig_height = 4.2 + (0.32 * legend_rows if mostrar_leyenda_global else 0.0)
+    plt.rcParams["font.sans-serif"] = "DejaVu Sans"
+    fig_mpl, ax = plt.subplots(figsize=(9.0, fig_height), dpi=190)
+    fig_mpl.patch.set_facecolor("white")
+    ax.set_facecolor("white")
+
+    es_moneda = "$" in titulo
+    es_pct_titulo = "%" in titulo
+
     acum_y_bar: dict[str, float] = {}
     acum_x_barh: dict[str, float] = {}
+    tiene_barras_v = False
+    tiene_barras_h = False
+    max_y_val = 0.0
+    max_x_val = 0.0
+    max_len_etq_h = 0
 
     for idx_t, traza in enumerate(fig.data):
         tipo = getattr(traza, "type", "scatter")
-        nombre = str(getattr(traza, "name", "") or "")
-        mostrar_leyenda = bool(nombre) and (show_legend_layout is not False)
-        color = _resolver_color_traza(traza, fallback_idx=idx_t)
+        nombre = str(getattr(traza, "name", "") or "").strip()
+        mostrar_leyenda = bool(nombre) and mostrar_leyenda_global
+        color = _resolver_color_traza(traza, fallback_idx=idx_t, total_trazas=n_series)
 
         if tipo == "bar":
             orient = getattr(traza, "orientation", "v")
+            es_pct = es_pct_titulo or (barmode == "stack")
+
             if orient == "h":
+                tiene_barras_h = True
                 y_cats = _a_categorias(getattr(traza, "y", None))
                 x_vals = _a_flotantes(getattr(traza, "x", None), default_nan=False)
                 n_pts = min(len(y_cats), len(x_vals))
@@ -168,19 +226,44 @@ def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
                     continue
                 y_cats = y_cats[:n_pts]
                 x_vals = x_vals[:n_pts]
+                for c in y_cats:
+                    max_len_etq_h = max(max_len_etq_h, len(c))
+
                 lefts = None
                 if barmode == "stack":
                     lefts = [acum_x_barh.get(c, 0.0) for c in y_cats]
                     for c, xv in zip(y_cats, x_vals):
                         acum_x_barh[c] = acum_x_barh.get(c, 0.0) + xv
-                ax.barh(
+
+                barras = ax.barh(
                     y_cats,
                     x_vals,
                     left=lefts,
+                    height=0.62,
                     color=color,
+                    edgecolor="none",
                     label=nombre if mostrar_leyenda else None,
                 )
+                ref_max_x = max(x_vals) if x_vals else 0.0
+                for idx_b, rect in enumerate(barras):
+                    xv = x_vals[idx_b]
+                    base_x = lefts[idx_b] if lefts is not None else 0.0
+                    fin_x = base_x + xv
+                    if np.isfinite(fin_x):
+                        max_x_val = max(max_x_val, fin_x)
+                    if np.isfinite(xv) and xv > 0:
+                        ax.text(
+                            fin_x + max(ref_max_x * 0.015, 0.35),
+                            rect.get_y() + rect.get_height() / 2.0,
+                            _fmt_etiqueta_mpl(xv, es_porcentaje=es_pct, es_moneda=es_moneda),
+                            va="center",
+                            ha="left",
+                            fontsize=8.0,
+                            fontweight="bold",
+                            color="#0F172A",
+                        )
             else:
+                tiene_barras_v = True
                 x_cats = _a_categorias(getattr(traza, "x", None))
                 y_vals = _a_flotantes(getattr(traza, "y", None), default_nan=False)
                 n_pts = min(len(x_cats), len(y_vals))
@@ -188,18 +271,53 @@ def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
                     continue
                 x_cats = x_cats[:n_pts]
                 y_vals = y_vals[:n_pts]
+
                 bottoms = None
                 if barmode == "stack":
                     bottoms = [acum_y_bar.get(c, 0.0) for c in x_cats]
                     for c, yv in zip(x_cats, y_vals):
                         acum_y_bar[c] = acum_y_bar.get(c, 0.0) + yv
-                ax.bar(
+
+                barras = ax.bar(
                     x_cats,
                     y_vals,
                     bottom=bottoms,
+                    width=0.58,
                     color=color,
+                    edgecolor="none",
                     label=nombre if mostrar_leyenda else None,
                 )
+                ref_max_y = max(y_vals) if y_vals else 0.0
+                for idx_b, rect in enumerate(barras):
+                    yv = y_vals[idx_b]
+                    base_y = bottoms[idx_b] if bottoms is not None else 0.0
+                    top_y = base_y + yv
+                    if np.isfinite(top_y):
+                        max_y_val = max(max_y_val, top_y)
+                    if np.isfinite(yv) and yv > 0:
+                        if barmode == "stack":
+                            if yv >= 6.0:
+                                ax.text(
+                                    rect.get_x() + rect.get_width() / 2.0,
+                                    base_y + yv / 2.0,
+                                    _fmt_etiqueta_mpl(yv, es_porcentaje=True),
+                                    ha="center",
+                                    va="center",
+                                    fontsize=7.3,
+                                    fontweight="bold",
+                                    color="white",
+                                )
+                        else:
+                            ax.text(
+                                rect.get_x() + rect.get_width() / 2.0,
+                                top_y + max(ref_max_y * 0.02, 0.04),
+                                _fmt_etiqueta_mpl(yv, es_porcentaje=es_pct, es_moneda=es_moneda),
+                                ha="center",
+                                va="bottom",
+                                fontsize=8.0,
+                                fontweight="bold",
+                                color="#0F172A",
+                            )
         else:
             x_cats = _a_categorias(getattr(traza, "x", None))
             y_vals = _a_flotantes(getattr(traza, "y", None), default_nan=True)
@@ -208,6 +326,9 @@ def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
                 continue
             x_cats = x_cats[:n_pts]
             y_vals = y_vals[:n_pts]
+            fin = [v for v in y_vals if np.isfinite(v)]
+            if fin:
+                max_y_val = max(max_y_val, max(fin))
             modo = str(getattr(traza, "mode", "lines+markers") or "")
             marker = "o" if "markers" in modo else None
             linestyle = "-" if "lines" in modo else ""
@@ -217,25 +338,70 @@ def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
                 marker=marker,
                 linestyle=linestyle,
                 color=color,
-                linewidth=2,
+                linewidth=1.9 if n_series <= 6 else 1.4,
+                markersize=4.8 if n_series <= 6 else 3.6,
+                alpha=0.95 if n_series <= 6 else 0.85,
                 label=nombre if mostrar_leyenda else None,
             )
 
+    if tiene_barras_v and max_y_val > 0 and barmode != "stack":
+        ax.set_ylim(0, max_y_val * 1.18)
+    elif barmode == "stack" and max_y_val > 0:
+        ax.set_ylim(0, max(100.0, max_y_val * 1.04))
+
+    if tiene_barras_h and max_x_val > 0:
+        ax.set_xlim(0, max_x_val * 1.16)
+
+    if es_moneda:
+        ax.yaxis.set_major_formatter(
+            FuncFormatter(lambda v, _: f"${v / 1_000_000:,.1f}M".replace(".", ",") if abs(v) >= 1_000_000 else f"${v:,.0f}".replace(",", "."))
+        )
+    elif es_pct_titulo or barmode == "stack":
+        if tiene_barras_h:
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.0f}%"))
+        else:
+            ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.0f}%"))
+
     if titulo:
-        ax.set_title(titulo, fontsize=10.5, fontweight="bold", color="#0F172A", pad=10)
-    ax.grid(axis="y", linestyle="--", alpha=0.35)
+        ax.set_title(titulo, fontsize=10.8, fontweight="bold", color="#0F172A", pad=12, loc="left")
+
+    if tiene_barras_h:
+        ax.grid(axis="x", linestyle="--", alpha=0.35, color="#CBD5E1")
+        ax.grid(axis="y", visible=False)
+        ax.invert_yaxis()
+        plt.xticks(rotation=0, ha="center", fontsize=8)
+        plt.yticks(fontsize=8.2)
+    else:
+        ax.grid(axis="y", linestyle="--", alpha=0.35, color="#CBD5E1")
+        ax.grid(axis="x", visible=False)
+        plt.xticks(rotation=0, ha="center", fontsize=8.2)
+        plt.yticks(fontsize=8)
+
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
-    plt.xticks(rotation=25, ha="right", fontsize=8)
-    plt.yticks(fontsize=8)
+    ax.spines["left"].set_color("#CBD5E1")
+    ax.spines["bottom"].set_color("#CBD5E1")
 
-    _, labels = ax.get_legend_handles_labels()
+    handles, labels = ax.get_legend_handles_labels()
     if labels:
-        ax.legend(fontsize=7.5, frameon=False)
+        ax.legend(
+            handles,
+            labels,
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.14),
+            ncol=ncols_leyenda,
+            fontsize=7.3,
+            frameon=False,
+            columnspacing=1.1,
+            handletextpad=0.5,
+        )
 
-    fig_mpl.tight_layout()
+    left_margin = min(0.34, max(0.11, 0.0115 * max_len_etq_h)) if tiene_barras_h else 0.11
+    bottom_margin = min(0.36, 0.13 + 0.052 * legend_rows) if labels else 0.13
+    fig_mpl.subplots_adjust(left=left_margin, right=0.96, top=0.88, bottom=bottom_margin)
+
     buf = io.BytesIO()
-    fig_mpl.savefig(buf, format="png", dpi=180)
+    fig_mpl.savefig(buf, format="png", dpi=190)
     plt.close(fig_mpl)
     buf.seek(0)
     return buf
@@ -262,9 +428,9 @@ def _fig_a_png_buffer(fig, width: int = 920, height: int = 440) -> tuple[io.Byte
     return None, "No se pudo generar imagen para el gráfico"
 
 
-def _insertar_grafico_pdf(pdf: FPDF, fig, ancho_mm: float = 180.0, alto_mm: float = 86.0) -> None:
+def _insertar_grafico_pdf(pdf: FPDF, fig, ancho_mm: float = 182.0, alto_mm: float = 92.0) -> None:
     buf, err = _fig_a_png_buffer(fig)
-    if pdf.get_y() + alto_mm + 8 > 280:
+    if pdf.get_y() + alto_mm + 10 > 280:
         pdf.add_page()
     pdf.ln(2)
     if buf is not None:
@@ -547,6 +713,9 @@ def generar_pdf_a4(
     pdf.ln(10)
 
     for sec in secciones:
+        if pdf.get_y() > 245:
+            pdf.add_page()
+
         pdf.set_text_color(25, 80, 163)
         pdf.set_font("Helvetica", "B", 11.5)
         pdf.cell(0, 7.5, _a_latin1(sec["titulo"]), ln=1)
@@ -565,6 +734,9 @@ def generar_pdf_a4(
             pdf.ln(1.5)
 
         if sec["tabla"] == "trayectoria" and df_tab is not None and not df_tab.empty:
+            alto_tabla = 7.0 + 6.5 * len(df_tab) + 4.0
+            if pdf.get_y() + alto_tabla > 280:
+                pdf.add_page()
             pdf.ln(1)
             pdf.set_font("Helvetica", "B", 8.2)
             pdf.set_fill_color(0, 151, 178)
@@ -593,6 +765,9 @@ def generar_pdf_a4(
             pdf.ln(3)
 
         elif sec["tabla"] == "genero" and df_gen is not None and not df_gen.empty:
+            alto_tabla = 7.0 + 6.5 * len(df_gen) + 4.0
+            if pdf.get_y() + alto_tabla > 280:
+                pdf.add_page()
             pdf.ln(1)
             pdf.set_font("Helvetica", "B", 8.2)
             pdf.set_fill_color(1, 165, 135)
@@ -620,6 +795,9 @@ def generar_pdf_a4(
             pdf.ln(3)
 
         elif sec["tabla"] == "clase" and df_cls is not None and not df_cls.empty:
+            alto_tabla = 7.0 + 6.5 * len(df_cls) + 4.0
+            if pdf.get_y() + alto_tabla > 280:
+                pdf.add_page()
             pdf.ln(1)
             pdf.set_font("Helvetica", "B", 8.2)
             pdf.set_fill_color(25, 80, 163)
