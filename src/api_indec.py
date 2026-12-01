@@ -7,13 +7,13 @@ import requests
 INDEC_BASE_URL = "https://api.indec.gob.ar/v1"
 
 
-def _get_headers() -> dict[str, str]:
-    raw_token = os.environ.get("INDEC_TOKEN", "").strip()
+def _get_headers(token: str | None = None) -> dict[str, str]:
+    raw_token = (token or os.environ.get("INDEC_TOKEN") or "").strip()
     if not raw_token:
-        raise ValueError("Falta la variable de entorno INDEC_TOKEN.")
-    token = raw_token.removeprefix("Bearer ").strip()
+        raise ValueError("Falta INDEC_TOKEN (ni argumento token ni variable de entorno).")
+    clean_token = raw_token.removeprefix("Bearer ").strip()
     return {
-        "Authorization": f"Bearer {token}",
+        "Authorization": f"Bearer {clean_token}",
         "Accept": "application/json",
     }
 
@@ -24,6 +24,7 @@ def obtener_serie_ipc(
     nivel: str = "Nivel General",
     codigo: str = "0",
     tipo_de_indicador: str = "Indice",
+    token: str | None = None,
     page_size: int = 1000,
     timeout: int = 30,
 ) -> pd.DataFrame:
@@ -32,7 +33,7 @@ def obtener_serie_ipc(
     (tipo_de_indicador == 'Indice') del Nivel General para la región indicada.
     """
     url = f"{INDEC_BASE_URL}/ipc_nacional"
-    headers = _get_headers()
+    headers = _get_headers(token=token)
 
     all_rows: list[dict] = []
     offset = 0
