@@ -140,9 +140,9 @@ with tab_ind1:
 
     gv1, gv2 = st.columns(2)
     with gv1:
-        mostrar(grafico_evolucion_vulnerabilidad(df_tab), height=390)
+        mostrar(grafico_evolucion_vulnerabilidad(df_tab), height=390, key="t1_ev_vuln")
     with gv2:
-        mostrar(grafico_ingreso_real(df_tab), height=390)
+        mostrar(grafico_ingreso_real(df_tab), height=390, key="t1_ing_real")
 
     gv3, gv4 = st.columns(2)
     with gv3:
@@ -153,6 +153,7 @@ with tab_ind1:
                 PALETA["azul"],
             ),
             height=390,
+            key="t1_fuentes",
         )
     with gv4:
         mostrar(
@@ -162,13 +163,22 @@ with tab_ind1:
                 PALETA["turquesa"],
             ),
             height=390,
+            key="t1_ajuste",
         )
 
     gv5, gv6 = st.columns(2)
     with gv5:
-        mostrar(grafico_multiserie_dimension(df_ing_gen, "Ingreso Individual Real por Género ($)"), height=390)
+        mostrar(
+            grafico_multiserie_dimension(df_ing_gen, "Ingreso Individual Real por Género ($)"),
+            height=390,
+            key="t1_ing_gen",
+        )
     with gv6:
-        mostrar(grafico_multiserie_dimension(df_ing_edad, "Ingreso Familiar Real por Tramo Etario ($)"), height=390)
+        mostrar(
+            grafico_multiserie_dimension(df_ing_edad, "Ingreso Familiar Real por Tramo Etario ($)"),
+            height=390,
+            key="t1_ing_edad",
+        )
 
     st.markdown("#### Cuadro por edición — Vulnerabilidad e ingresos reales")
     mostrar_tabla(
@@ -198,9 +208,9 @@ with tab_ind2:
 
     gs1, gs2 = st.columns(2)
     with gs1:
-        mostrar(grafico_evolucion_solvencia(df_tab), height=390)
+        mostrar(grafico_evolucion_solvencia(df_tab), height=390, key="t2_ev_solv")
     with gs2:
-        mostrar(grafico_apilado_estratos(df_dist), height=390)
+        mostrar(grafico_apilado_estratos(df_dist), height=390, key="t2_estratos")
 
     gs3, gs4 = st.columns(2)
     with gs3:
@@ -213,6 +223,7 @@ with tab_ind2:
                 y_max=max(2.2, float(df_cls["Vuln_Eco_Pond"].max() * 1.2)) if not df_cls.empty else 2.2,
             ),
             height=390,
+            key="t2_cls_vuln",
         )
     with gs4:
         mostrar(
@@ -224,6 +235,7 @@ with tab_ind2:
                 y_max=float(ESCALA_SOLVENCIA + 1),
             ),
             height=390,
+            key="t2_cls_solv",
         )
 
     st.markdown("#### Distribución por estrato de solvencia (%)")
@@ -271,7 +283,7 @@ with tab_inf:
         )
         st.divider()
 
-        for sec in secciones_inf:
+        for idx_sec, sec in enumerate(secciones_inf):
             st.markdown(f"### {sec['titulo']}")
             for p in sec["parrafos"]:
                 if p:
@@ -311,7 +323,8 @@ with tab_inf:
             elif sec["tabla"] == "clase":
                 mostrar_tabla(df_cls, dec=2)
 
-            for bloque_g in sec.get("graficos", []):
+            for idx_g, bloque_g in enumerate(sec.get("graficos", [])):
+                pref = f"inf_{idx_sec}_{idx_g}"
                 if bloque_g == "fuentes_ajuste":
                     c1, c2 = st.columns(2)
                     with c1:
@@ -322,6 +335,7 @@ with tab_inf:
                                 PALETA["azul"],
                             ),
                             height=360,
+                            key=f"{pref}_fuentes",
                         )
                     with c2:
                         mostrar(
@@ -331,25 +345,34 @@ with tab_inf:
                                 PALETA["turquesa"],
                             ),
                             height=360,
+                            key=f"{pref}_ajuste",
                         )
                 elif bloque_g == "evolucion_vuln_ing":
                     c1, c2 = st.columns(2)
                     with c1:
-                        mostrar(grafico_evolucion_vulnerabilidad(df_tab), height=360)
+                        mostrar(grafico_evolucion_vulnerabilidad(df_tab), height=360, key=f"{pref}_ev_vuln")
                     with c2:
-                        mostrar(grafico_ingreso_real(df_tab), height=360)
+                        mostrar(grafico_ingreso_real(df_tab), height=360, key=f"{pref}_ing_real")
                 elif bloque_g == "evolucion_solv_estratos":
                     c1, c2 = st.columns(2)
                     with c1:
-                        mostrar(grafico_evolucion_solvencia(df_tab), height=360)
+                        mostrar(grafico_evolucion_solvencia(df_tab), height=360, key=f"{pref}_ev_solv")
                     with c2:
-                        mostrar(grafico_apilado_estratos(df_dist), height=360)
+                        mostrar(grafico_apilado_estratos(df_dist), height=360, key=f"{pref}_estratos")
                 elif bloque_g == "genero_edad":
                     c1, c2 = st.columns(2)
                     with c1:
-                        mostrar(grafico_multiserie_dimension(df_ing_gen, "Ingreso Individual Real por Género ($)"), height=360)
+                        mostrar(
+                            grafico_multiserie_dimension(df_ing_gen, "Ingreso Individual Real por Género ($)"),
+                            height=360,
+                            key=f"{pref}_ing_gen",
+                        )
                     with c2:
-                        mostrar(grafico_multiserie_dimension(df_ing_edad, "Ingreso Familiar Real por Tramo Etario ($)"), height=390)
+                        mostrar(
+                            grafico_multiserie_dimension(df_ing_edad, "Ingreso Familiar Real por Tramo Etario ($)"),
+                            height=360,
+                            key=f"{pref}_ing_edad",
+                        )
                 elif bloque_g == "clase_social":
                     c1, c2 = st.columns(2)
                     with c1:
@@ -362,6 +385,7 @@ with tab_inf:
                                 y_max=max(2.2, float(df_cls["Vuln_Eco_Pond"].max() * 1.2)) if not df_cls.empty else 2.2,
                             ),
                             height=360,
+                            key=f"{pref}_cls_vuln",
                         )
                     with c2:
                         mostrar(
@@ -373,4 +397,5 @@ with tab_inf:
                                 y_max=float(ESCALA_SOLVENCIA + 1),
                             ),
                             height=360,
+                            key=f"{pref}_cls_solv",
                         )
