@@ -30,7 +30,6 @@ def obtener_serie_ipc(
     """
     Descarga desde /ipc_nacional únicamente las filas de número índice
     (tipo_de_indicador == 'Indice') del Nivel General para la región indicada.
-    Devuelve columnas ['periodo', 'ipc', 'region', 'nivel', 'codigo', 'tipo_de_indicador'].
     """
     url = f"{INDEC_BASE_URL}/ipc_nacional"
     headers = _get_headers()
@@ -83,8 +82,6 @@ def obtener_serie_ipc(
     df["periodo"] = df["periodo"].astype(str).str.strip()
     df["ipc"] = pd.to_numeric(df["valor"], errors="coerce")
     df = df.dropna(subset=["periodo", "ipc"])
-
-    # Un número índice base Dic 2016 = 100 en 2024-2026 está >= 100
     df = df[df["ipc"] >= 100.0].copy()
 
     df = (
@@ -93,9 +90,3 @@ def obtener_serie_ipc(
         .reset_index(drop=True)
     )
     return df[["periodo", "ipc", "region", "nivel", "codigo", "tipo_de_indicador"]]
-
-
-def obtener_diccionario_ipc(region: str = "Pampeana") -> dict[str, float]:
-    """Devuelve {periodo_yyyymm: valor_indice} ordenado cronológicamente."""
-    df_ipc = obtener_serie_ipc(region=region)
-    return dict(zip(df_ipc["periodo"], df_ipc["ipc"]))
