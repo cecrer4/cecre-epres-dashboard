@@ -43,7 +43,7 @@ def construir_secciones_informe_completo(
     ed_ant = resumen.get("ed_anterior", "A-24")
     n_tot = fmt_num(resumen.get("n_total", 1831), dec=0)
 
-    base_txt = (meta or {}).get("base_monetaria", "octubre de 2026")
+    base_txt = (meta or {}).get("base_monetaria", "Octubre 2026 (202610)")
     nota_monetaria = f"pesos constantes de {base_txt} (IPC Región Pampeana - INDEC)"
 
     ing_ant_val = float(resumen.get("ing_fam_anterior", 0.0))
@@ -107,19 +107,20 @@ def construir_secciones_informe_completo(
             brecha = ((ing_m / ing_v) - 1.0) * 100.0 if ing_v > 0 else 0.0
             txt_genero = (
                 f"La desagregación sociodemográfica muestra que la mediana ponderada del ingreso familiar real "
-                f"se ubica en {fmt_num(m['Ing_Fam_Med_Pond'], 0, prefix='$')} tanto en hogares con respondente mujer "
-                f"(N={int(m['Casos_N'])}) como varón (N={int(v['Casos_N'])}). Sin embargo, en el ingreso individual real "
-                f"la mediana femenina ({fmt_num(ing_m, 0, prefix='$')}) se ubica un {fmt_pct(abs(brecha), 1)} por debajo "
-                f"de la masculina ({fmt_num(ing_v, 0, prefix='$')}), con una vulnerabilidad de {fmt_num(m['Vuln_Eco_Pond'], 2)} "
+                f"se ubica en {fmt_num(m['Ing_Fam_Med_Pond'], 0, prefix='$')} en hogares con respondente mujer "
+                f"(N={int(m['Casos_N'])}) frente a {fmt_num(v['Ing_Fam_Med_Pond'], 0, prefix='$')} en hogares con "
+                f"respondente varón (N={int(v['Casos_N'])}). En el ingreso individual real la mediana femenina "
+                f"({fmt_num(ing_m, 0, prefix='$')}) se ubica un {fmt_pct(abs(brecha), 1)} por debajo de la masculina "
+                f"({fmt_num(ing_v, 0, prefix='$')}), con una vulnerabilidad de {fmt_num(m['Vuln_Eco_Pond'], 2)} "
                 f"en mujeres frente a {fmt_num(v['Vuln_Eco_Pond'], 2)} en varones."
             )
 
     txt_edad = (
         "Por grupos de edad, los tramos activos centrales (30 a 49 años) concentran las mayores medianas de ingreso "
-        "familiar e individual real y mayor respaldo patrimonial, con bajos niveles de vulnerabilidad "
-        "(0,25 puntos en 30 a 34 años). En contraste, los jóvenes de 15 a 24 años y los adultos mayores de 70 años o más "
-        "presentan menores ingresos medianos reales y mayor exposición económica relativa (alcanzando 0,72 puntos de "
-        "vulnerabilidad en 75 a 79 años y 1,54 puntos en 85 a 89 años)."
+        "familiar e individual real y mayor respaldo patrimonial, con bajos niveles de vulnerabilidad. En contraste, "
+        "los jóvenes de 15 a 24 años y los adultos mayores de 70 años o más presentan menores ingresos medianos reales "
+        "y mayor exposición económica relativa (alcanzando 0,72 puntos de vulnerabilidad en 75 a 79 años y 1,54 puntos "
+        "en 85 a 89 años)."
     )
 
     bullets_clase = []
@@ -249,7 +250,7 @@ def generar_pdf_a4(
     ev = resumen.get("escala_vuln", ESCALA_VULNERABILIDAD)
     es = resumen.get("escala_solv", ESCALA_SOLVENCIA)
     n_tot = fmt_num(resumen.get("n_total", 1831), dec=0)
-    base_txt = (meta or {}).get("base_monetaria", "octubre de 2026")
+    base_txt = (meta or {}).get("base_monetaria", "Octubre 2026 (202610)")
 
     secciones = construir_secciones_informe_completo(
         resumen=resumen,
