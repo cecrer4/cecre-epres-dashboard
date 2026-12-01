@@ -60,14 +60,15 @@ try:
 except Exception:
     pass
 
-df_raw = cargar_base_desde_data(sheet_name=sheet_name)
+with st.spinner("Cargando base EPRES, consultando IPC INDEC y calculando indicadores..."):
+    df_raw = cargar_base_desde_data(sheet_name=sheet_name)
 
-if df_raw.empty:
-    st.warning("No se encontró ninguna base cargada en la carpeta `data/`.")
-    st.stop()
+    if df_raw.empty:
+        st.warning("No se encontró ninguna base cargada en la carpeta `data/`.")
+        st.stop()
 
-df_ipc = obtener_serie_ipc(token=indec_token, region=indec_region)
-df_proc, meta = procesar_base_epres(df_raw, df_ipc)
+    df_ipc = obtener_serie_ipc(token=indec_token, region=indec_region)
+    df_proc, meta = procesar_base_epres(df_raw, df_ipc)
 
 with st.sidebar:
     st.markdown("### Filtros")
@@ -129,9 +130,23 @@ with tab_ind1:
 
     gv3, gv4 = st.columns(2)
     with gv3:
-        mostrar(grafico_barras_horizontales(df_fuentes, "Principales Fuentes de Ingreso del Hogar (%)", PALETA["azul"]), height=390)
+        mostrar(
+            grafico_barras_horizontales(
+                df_fuentes,
+                "Principales Fuentes de Ingreso del Hogar (%)",
+                PALETA["azul"],
+            ),
+            height=390,
+        )
     with gv4:
-        mostrar(grafico_barras_horizontales(df_ajuste, "Estrategias de Ajuste o Ayuda del Hogar (%)", PALETA["turquesa"]), height=390)
+        mostrar(
+            grafico_barras_horizontales(
+                df_ajuste,
+                "Estrategias de Ajuste o Ayuda del Hogar (%)",
+                PALETA["turquesa"],
+            ),
+            height=390,
+        )
 
     gv5, gv6 = st.columns(2)
     with gv5:
@@ -141,7 +156,17 @@ with tab_ind1:
 
     st.markdown("#### Cuadro por edición — Vulnerabilidad e ingresos reales")
     mostrar_tabla(
-        df_tab[["Edicion_Cat", "Casos_N", "Vuln_Eco_Pond", "Sin_Vuln_Pct", "Vuln_Alta_Pct", "Solvencia_Pond", "Ing_Fam_Med_Pond"]],
+        df_tab[
+            [
+                "Edicion_Cat",
+                "Casos_N",
+                "Vuln_Eco_Pond",
+                "Sin_Vuln_Pct",
+                "Vuln_Alta_Pct",
+                "Solvencia_Pond",
+                "Ing_Fam_Med_Pond",
+            ]
+        ],
         dec=2,
     )
 
@@ -237,12 +262,31 @@ with tab_inf:
 
             if sec["tabla"] == "trayectoria":
                 mostrar_tabla(
-                    df_tab[["Edicion_Cat", "Casos_N", "Vuln_Eco_Pond", "Sin_Vuln_Pct", "Vuln_Alta_Pct", "Solvencia_Pond", "Ing_Fam_Med_Pond"]],
+                    df_tab[
+                        [
+                            "Edicion_Cat",
+                            "Casos_N",
+                            "Vuln_Eco_Pond",
+                            "Sin_Vuln_Pct",
+                            "Vuln_Alta_Pct",
+                            "Solvencia_Pond",
+                            "Ing_Fam_Med_Pond",
+                        ]
+                    ],
                     dec=2,
                 )
             elif sec["tabla"] == "genero":
                 mostrar_tabla(
-                    df_gen_tab[["s1p2_GeneroEnc", "Casos_N", "Vuln_Eco_Pond", "Solvencia_Pond", "Ing_Fam_Med_Pond", "Ing_Ind_Med_Pond"]],
+                    df_gen_tab[
+                        [
+                            "s1p2_GeneroEnc",
+                            "Casos_N",
+                            "Vuln_Eco_Pond",
+                            "Solvencia_Pond",
+                            "Ing_Fam_Med_Pond",
+                            "Ing_Ind_Med_Pond",
+                        ]
+                    ],
                     dec=2,
                 )
             elif sec["tabla"] == "clase":
