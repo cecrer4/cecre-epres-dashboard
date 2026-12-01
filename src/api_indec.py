@@ -1,123 +1,198 @@
 from __future__ import annotations
 
 import os
+from typing import Any
+
 import pandas as pd
 import requests
 
-
-SERIES_IPC_REGION = {
-    "Nacional": "148.3_INIVELNAL_D_26_0_26",
-    "GBA": "148.3_INIVELGBA_D_26_0_25",
-    "Pampeana": "148.3_INIVELPAM_D_26_0_25",
-    "Noroeste": "148.3_INIVELNOA_D_26_0_25",
-    "Noreste": "148.3_INIVELNEA_D_26_0_25",
-    "Cuyo": "148.3_INIVELCUY_D_26_0_25",
-    "Patagonia": "148.3_INIVELPAT_D_26_0_25",
-}
+BASE_URL_INDEC = "https://api.indec.gob.ar/v1"
+ENDPOINT_IPC = "/ipc_nacional"
 
 
-def _resolver_token(token: str | None = None) -> str | None:
+def _resolver_token(token: str | None = None) -> str:
     if token and str(token).strip():
-        return str(token).strip()
+        raw = str(token).strip()
+        return raw[7:].strip() if raw.lower().startswith("bearer ") else raw
 
-    for nombre_env in ("INDEC_TOKEN", "INDEC_API_TOKEN", "API_INDEC_TOKEN", "DATOS_GOB_AR_TOKEN"):
-        val = os.getenv(nombre_env)
+    for env_name in ("INDEC_TOKEN", "INDEC_API_TOKEN", "API_INDEC_TOKEN", "DATOS_GOB_AR_TOKEN"):
+        val = os.getenv(env_name)
         if val and str(val).strip():
-            return str(val).strip()
+            raw = str(val).strip()
+            return raw[7:].strip() if raw.lower().startswith("bearer ") else raw
 
     try:
         import streamlit as st
 
         if "indec" in st.secrets:
-            sec_indec = st.secrets["indec"]
-            for clave in ("token", "api_token", "api_key", "authorization"):
-                if sec_indec.get(clave):
-                    return str(sec_indec[clave]).strip()
-        for clave_top in ("INDEC_TOKEN", "INDEC_API_TOKEN", "API_INDEC_TOKEN"):
-            if clave_top in st.secrets and st.secrets[clave_top]:
-                return str(st.secrets[clave_top]).strip()
+            sec = st.secrets["indec"]
+            for key in ("token", "api_token", "jwt", "authorization"):
+                if sec.get(key):
+                    raw = str(sec[key]).strip()
+                    return raw[7:].strip() if raw.lower().startswith("bearer ") else raw
+        for top_key in ("INDEC_TOKEN", "INDEC_API_TOKEN"):
+            if top_key in st.secrets and st.secrets[top_key]:
+                raw = str(st.secrets[top_key]).strip()
+                return raw[7:].strip() if raw.lower().startswith("bearer ") else raw
     except Exception:
         pass
 
+    raise RuntimeError(
+        "No se encontró el JWT Token del INDEC. Configurá INDEC_TOKEN en GitHub Secrets / entorno "
+        "o [indec] token en Streamlit Secrets."
+    )
+
+
+def _descargar_pagina_ipc(
+    url: str,
+    headers: dict[str, str],
+    limit: int = 1000,
+    offset: int = 0,
+    periodo_desde: str | None = None,
+) -> list[dict[str, Any]]:
+    params: dict[str, Any] = {
+        "limit": min(limit, 1000),
+        "offset": offset,
+    }
+    if periodo_desde:
+        params["periodo"] = f"gte.{periodo_desde}"
+
+    resp = requests.get(url, headers=headers, params=params, timeout=25)
+    if resp.status_code >= 400:
+        detalle = resp.text[:400].replace("\n", " ")
+        raise RuntimeError(
+            f"Error HTTP {resp.status_code} en {url} (offset={offset}). Respuesta: {detalle}"
+        )
+
+    data = resp.json()
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for clave in ("data", "results", "items", "rows"):
+            if isinstance(data.get(clave), list):
+                return data[clave]
+    return []
+
+
+def _seleccionar_columna(columnas: list[str], candidatos: list[str]) -> str | None:
+    mapa_lower = {c.lower().strip(): c for c in columnas}
+    for cand in candidatos:
+        if cand.lower() in mapa_lower:
+            return mapa_lower[cand.lower()]
+    for c in columnas:
+        low = c.lower()
+        if any(cand.lower() in low for cand in candidatos):
+            return c
     return None
 
 
-def _resolver_serie_id(region: str = "Pampeana", serie_id: str | None = None) -> str:
-    if serie_id and str(serie_id).strip():
-        return str(serie_id).strip()
+def _filtrar_region_si_aplica(df: pd.DataFrame, region: str) -> pd.DataFrame:
+    if df.empty or not region:
+        return df
 
-    for env_name in ("INDEC_SERIE_ID", "SERIE_IPC_ID"):
-        val = os.getenv(env_name)
-        if val and str(val).strip():
-            return str(val).strip()
+    cols_region = [
+        c
+        for c in df.columns
+        if any(k in c.lower() for k in ("region", "región", "ambito", "ámbito", "jurisdiccion", "descripcion", "indicador"))
+    ]
+    if not cols_region:
+        return df
 
-    try:
-        import streamlit as st
+    reg_low = region.strip().lower()
+    for col in cols_region:
+        mask_reg = df[col].astype(str).str.lower().str.contains(reg_low, na=False)
+        if mask_reg.any():
+            return df.loc[mask_reg].copy()
 
-        if "indec" in st.secrets and st.secrets["indec"].get("serie_id"):
-            return str(st.secrets["indec"]["serie_id"]).strip()
-    except Exception:
-        pass
+    mask_nac = df[cols_region[0]].astype(str).str.lower().str.contains("nacional|nivel general", na=False)
+    if mask_nac.any():
+        return df.loc[mask_nac].copy()
 
-    return SERIES_IPC_REGION.get(region, SERIES_IPC_REGION["Pampeana"])
+    return df
 
 
 def obtener_serie_ipc(
     token: str | None = None,
     region: str = "Pampeana",
-    serie_id: str | None = None,
+    periodo_desde: str = "202401",
 ) -> pd.DataFrame:
     """
-    Obtiene la serie mensual del IPC Nivel General (Región Pampeana - INDEC)
-    desde la API oficial de series de tiempo de datos.gob.ar usando el token JWT.
+    Consulta GET /v1/ipc_nacional en https://api.indec.gob.ar/v1 usando autenticación
+    Bearer JWT y paginación (limit/offset), devolviendo un DataFrame con 'periodo' e 'ipc'.
     """
-    token_final = _resolver_token(token)
-    serie_final = _resolver_serie_id(region=region, serie_id=serie_id)
-
-    url = "https://apis.datos.gob.ar/series/api/series/"
-    params = {
-        "ids": serie_final,
-        "limit": 5000,
+    jwt_token = _resolver_token(token)
+    url = f"{BASE_URL_INDEC}{ENDPOINT_IPC}"
+    headers = {
+        "Authorization": f"Bearer {jwt_token}",
+        "Accept": "application/json",
     }
 
-    intentos_headers: list[dict[str, str]] = []
-    if token_final:
-        limpio = token_final.strip()
-        if limpio.lower().startswith(("bearer ", "apikey ")):
-            intentos_headers.append({"Authorization": limpio})
-        else:
-            intentos_headers.append({"Authorization": f"Bearer {limpio}"})
-            intentos_headers.append({"Authorization": limpio})
-    else:
-        intentos_headers.append({})
+    filas_totales: list[dict[str, Any]] = []
+    offset = 0
+    page_size = 1000
 
-    ultimo_error: Exception | None = None
-    for headers in intentos_headers:
-        try:
-            resp = requests.get(url, params=params, headers=headers, timeout=20)
-            if resp.status_code >= 400:
-                detalle = resp.text[:300].replace("\n", " ")
-                raise RuntimeError(
-                    f"Error HTTP {resp.status_code} al consultar la serie '{serie_final}' "
-                    f"en apis.datos.gob.ar. Respuesta: {detalle}"
-                )
-            payload = resp.json()
-            filas = payload.get("data", [])
-            if not filas:
-                raise RuntimeError(f"La API no devolvió filas para la serie '{serie_final}'.")
+    while True:
+        lote = _descargar_pagina_ipc(
+            url=url,
+            headers=headers,
+            limit=page_size,
+            offset=offset,
+            periodo_desde=periodo_desde,
+        )
+        if not lote:
+            break
+        filas_totales.extend(lote)
+        if len(lote) < page_size:
+            break
+        offset += page_size
 
-            df_api = pd.DataFrame(filas, columns=["fecha", "ipc"])
-            df_api["periodo"] = pd.to_datetime(df_api["fecha"], errors="coerce").dt.strftime("%Y%m")
-            df_api["ipc"] = pd.to_numeric(df_api["ipc"], errors="coerce")
-            df_api = df_api.dropna(subset=["periodo", "ipc"])
-            df_api = df_api[df_api["periodo"].str.len() == 6]
-            df_api = df_api.drop_duplicates("periodo").sort_values("periodo").reset_index(drop=True)
+    if not filas_totales:
+        raise RuntimeError(
+            f"El endpoint {url} no devolvió registros para período >= {periodo_desde}."
+        )
 
-            if df_api.empty:
-                raise RuntimeError("No se pudieron normalizar filas válidas de IPC desde la API.")
+    df_raw = pd.DataFrame(filas_totales)
+    df_reg = _filtrar_region_si_aplica(df_raw, region=region)
 
-            return df_api[["periodo", "ipc"]]
-        except Exception as exc:
-            ultimo_error = exc
+    col_periodo = _seleccionar_columna(
+        list(df_reg.columns),
+        ["periodo", "Periodo", "mes_referencia", "fecha"],
+    )
+    col_valor = _seleccionar_columna(
+        list(df_reg.columns),
+        ["valor", "indice", "ipc", "indice_ipc", "numero_indice"],
+    )
 
-    raise RuntimeError(str(ultimo_error)) from ultimo_error
+    if not col_periodo or not col_valor:
+        raise RuntimeError(
+            f"No se pudieron identificar columnas de período y valor en /ipc_nacional. "
+            f"Columnas disponibles: {list(df_reg.columns)}"
+        )
+
+    out = pd.DataFrame(
+        {
+            "periodo": (
+                df_reg[col_periodo]
+                .astype(str)
+                .str.replace("-", "", regex=False)
+                .str.replace("/", "", regex=False)
+                .str.strip()
+                .str.slice(0, 6)
+            ),
+            "ipc": pd.to_numeric(
+                df_reg[col_valor].astype(str).str.replace(",", ".", regex=False).str.strip(),
+                errors="coerce",
+            ),
+        }
+    )
+
+    out = out.dropna(subset=["periodo", "ipc"])
+    out = out[out["periodo"].str.match(r"^\d{6}$")]
+    out = out.sort_values("periodo").drop_duplicates("periodo", keep="last").reset_index(drop=True)
+
+    if out.empty:
+        raise RuntimeError(
+            f"La respuesta de /ipc_nacional no contiene filas numéricas válidas en '{col_valor}'."
+        )
+
+    return out[["periodo", "ipc"]]
