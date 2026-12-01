@@ -1,11 +1,13 @@
+from __future__ import annotations
+
 import os
-import requests
 import pandas as pd
+import requests
 
 INDEC_BASE_URL = "https://api.indec.gob.ar/v1"
 
 
-def _get_headers() -> dict:
+def _get_headers() -> dict[str, str]:
     raw_token = os.environ.get("INDEC_TOKEN", "").strip()
     if not raw_token:
         raise ValueError("Falta la variable de entorno INDEC_TOKEN.")
@@ -28,11 +30,12 @@ def obtener_serie_ipc(
     """
     Descarga desde /ipc_nacional únicamente las filas de número índice
     (tipo_de_indicador == 'Indice') del Nivel General para la región indicada.
+    Devuelve columnas ['periodo', 'ipc', 'region', 'nivel', 'codigo', 'tipo_de_indicador'].
     """
     url = f"{INDEC_BASE_URL}/ipc_nacional"
     headers = _get_headers()
 
-    all_rows = []
+    all_rows: list[dict] = []
     offset = 0
 
     while True:
@@ -70,7 +73,6 @@ def obtener_serie_ipc(
 
     df = pd.DataFrame(all_rows)
 
-    # Doble filtro defensivo en memoria por si el endpoint ignora algún parámetro PostgREST
     df = df[
         (df["nivel"].astype(str).str.strip() == nivel)
         & (df["codigo"].astype(str).str.strip() == str(codigo))
@@ -79,22 +81,21 @@ def obtener_serie_ipc(
     ].copy()
 
     df["periodo"] = df["periodo"].astype(str).str.strip()
-    df["valor"] = pd.to_numeric(df["valor"], errors="coerce")
-    df = df.dropna(subset=["periodo", "valor"])
+    df["ipc"] = pd.to_numeric(df["valor"], errors="coerce")
+    df = df.dropna(subset=["periodo", "ipc"])
 
-    # Validación de escala: un índice base Dic 2016 = 100 en 2024-2026 está en miles,
-    # nunca en valores porcentuales < 100
-    df = df[df["valor"] >= 100.0].copy()
+    # Un número índice base Dic 2016 = 100 en 2024-2026 está >= 100
+    df = df[df["ipc"] >= 100.0].copy()
 
     df = (
         df.sort_values("periodo")
         .drop_duplicates(subset=["periodo"], keep="last")
         .reset_index(drop=True)
     )
-    return df
+    return df[["periodo", "ipc", "region", "nivel", "codigo", "tipo_de_indicador"]]
 
 
 def obtener_diccionario_ipc(region: str = "Pampeana") -> dict[str, float]:
     """Devuelve {periodo_yyyymm: valor_indice} ordenado cronológicamente."""
     df_ipc = obtener_serie_ipc(region=region)
-    return dict(zip(df_ipc["periodo"], df_ipc["valor"]))
+    return dict(zip(df_ipc["periodo"], df_ipc["ipc"]))
