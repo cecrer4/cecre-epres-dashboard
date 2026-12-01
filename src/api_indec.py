@@ -213,6 +213,22 @@ def _obtener_ipc_rapido(
 
     return out[["periodo", "ipc"]]
 
+def obtener_serie_ipc(
+    token: str | None = None,
+    region: str = "Pampeana",
+    periodos: list[str] | None = None,
+) -> pd.DataFrame:
+    jwt_token = _resolver_token(token)
+    lista_per = tuple(periodos) if periodos else tuple(PERIODOS_CAMPO_Y_BASE)
+    df_ipc = _obtener_ipc_rapido(
+        jwt_token=jwt_token,
+        region=region,
+        periodos_tuple=lista_per,
+    )
+    print("=== DIAGNÓSTICO DF_IPC ===")
+    print("Columnas:", list(df_ipc.columns))
+    print(df_ipc.to_string(index=False))
+    return df_ipc
 
 def obtener_serie_ipc(
     token: str | None = None,
