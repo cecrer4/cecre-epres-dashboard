@@ -1,12 +1,22 @@
 from __future__ import annotations
 
 from datetime import date
+import io
 
 import pandas as pd
 from fpdf import FPDF
 
-from src.config import ESCALA_SOLVENCIA, ESCALA_VULNERABILIDAD
+from src.config import ESCALA_SOLVENCIA, ESCALA_VULNERABILIDAD, PALETA
 from src.estilo import fmt_num, fmt_pct
+from src.graficos import (
+    grafico_apilado_estratos,
+    grafico_barras_horizontales,
+    grafico_evolucion_solvencia,
+    grafico_evolucion_vulnerabilidad,
+    grafico_ingreso_real,
+    grafico_multiserie_dimension,
+    grafico_por_clase,
+)
 
 
 def _a_latin1(texto: str) -> str:
@@ -25,6 +35,39 @@ def _a_latin1(texto: str) -> str:
     for k, v in reemplazos.items():
         texto = texto.replace(k, v)
     return texto.encode("latin-1", errors="replace").decode("latin-1")
+
+
+def _fig_a_png_buffer(fig, width: int = 920, height: int = 440) -> io.BytesIO | None:
+    if fig is None:
+        return None
+    try:
+        fig_copia = fig.to_dict()
+        import plotly.graph_objects as go
+
+        f_clean = go.Figure(fig_copia)
+        f_clean.update_layout(
+            paper_bgcolor="white",
+            plot_bgcolor="white",
+            margin=dict(l=55, r=30, t=55, b=50),
+        )
+        img_bytes = f_clean.to_image(format="png", width=width, height=height, scale=2)
+        buf = io.BytesIO(img_bytes)
+        buf.seek(0)
+        return buf
+    except Exception:
+        return None
+
+
+def _insertar_grafico_pdf(pdf: FPDF, fig, ancho_mm: float = 180.0, alto_mm: float = 86.0) -> None:
+    buf = _fig_a_png_buffer(fig)
+    if buf is None:
+        return
+    if pdf.get_y() + alto_mm + 8 > 280:
+        pdf.add_page()
+    pdf.ln(2)
+    x_centrado = (210.0 - ancho_mm) / 2.0
+    pdf.image(buf, x=x_centrado, w=ancho_mm)
+    pdf.ln(4)
 
 
 def construir_secciones_informe_completo(
@@ -57,17 +100,17 @@ def construir_secciones_informe_completo(
     ed_min = resumen.get("ed_ing_min", "B-24")
     ing_act = fmt_num(ing_act_val, dec=0, prefix="$")
 
-    v_max = fmt_num(resumen.get("vuln_max", 0.74), dec=2)
-    ed_vmax = resumen.get("ed_vuln_max", "C-25")
-    v_act = fmt_num(resumen.get("vuln_actual", 0.44), dec=2)
-    sin_v = fmt_pct(resumen.get("sin_vuln_actual", 66.1), dec=1)
+    v_max = fmt_num(resumen.get("vuln_max", 1.31), dec=2)
+    ed_vmax = resumen.get("ed_vuln_max", "B-24")
+    v_act = fmt_num(resumen.get("vuln_actual", 1.04), dec=2)
+    sin_v = fmt_pct(resumen.get("sin_vuln_actual", 12.0), dec=1)
     v_alta = fmt_pct(resumen.get("vuln_alta_actual", 3.7), dec=1)
 
-    s_act = fmt_num(resumen.get("solv_actual", 7.31), dec=2)
-    s_ant = fmt_num(resumen.get("solv_anterior", 7.23), dec=2)
-    pct_ma = fmt_pct(resumen.get("pct_media_alta", 62.6), dec=1)
-    pct_m = fmt_pct(resumen.get("pct_media", 58.1), dec=1)
-    pct_a = fmt_pct(resumen.get("pct_alta", 4.4), dec=1)
+    s_act = fmt_num(resumen.get("solv_actual", 7.21), dec=2)
+    s_ant = fmt_num(resumen.get("solv_anterior", 7.15), dec=2)
+    pct_ma = fmt_pct(resumen.get("pct_media_alta", 62.3), dec=1)
+    pct_m = fmt_pct(resumen.get("pct_media", 59.0), dec=1)
+    pct_a = fmt_pct(resumen.get("pct_alta", 3.3), dec=1)
 
     detalle_ed = ""
     if df_tab is not None and not df_tab.empty and "Casos_N" in df_tab.columns:
@@ -116,11 +159,10 @@ def construir_secciones_informe_completo(
             )
 
     txt_edad = (
-        "Por grupos de edad, los tramos activos centrales (30 a 49 años) concentran las mayores medianas de ingreso "
+        "Por grupos de edad, los tramos activos centrales (30 a 59 años) concentran las mayores medianas de ingreso "
         "familiar e individual real y mayor respaldo patrimonial, con bajos niveles de vulnerabilidad. En contraste, "
-        "los jóvenes de 15 a 24 años y los adultos mayores de 70 años o más presentan menores ingresos medianos reales "
-        "y mayor exposición económica relativa (alcanzando 0,72 puntos de vulnerabilidad en 75 a 79 años y 1,54 puntos "
-        "en 85 a 89 años)."
+        "los jóvenes de 15 a 24 años y los adultos mayores de 75 años o más presentan menores ingresos medianos reales "
+        "y mayor exposición económica relativa."
     )
 
     bullets_clase = []
@@ -150,7 +192,7 @@ def construir_secciones_informe_completo(
                     f"inició una recuperación sostenida (+{fmt_pct(var_act_min, 1)} frente a {ed_min}) y cerró en {ing_act} en {ed_act}."
                 ),
                 (
-                    f"Reducción de la vulnerabilidad económica (escala 0–{ev}): El Índice de Vulnerabilidad Económica "
+                    f"Evolución de la vulnerabilidad económica (escala 0–{ev}): El Índice de Vulnerabilidad Económica "
                     f"alcanzó su máximo en {ed_vmax} ({v_max} puntos) y bajó de forma continua hasta {v_act} puntos en "
                     f"{ed_act}, edición en la que el {sin_v} de los hogares ponderados no presenta indicadores de "
                     f"vulnerabilidad (puntaje 0) y solo el {v_alta} registra vulnerabilidad alta (3–{ev} puntos)."
@@ -163,6 +205,7 @@ def construir_secciones_informe_completo(
             ],
             "bullets": [],
             "tabla": None,
+            "graficos": [],
         },
         {
             "titulo": "2. Metodología y Definición Operativa de los Indicadores",
@@ -185,41 +228,43 @@ def construir_secciones_informe_completo(
                 ),
                 (
                     f"Índice de Solvencia del Hogar (escala 0 a {es}): Integra (1) Equipamiento, conectividad y "
-                    f"movilidad sustentable (0–11 pts: 1 pt por cada bien/servicio en s4p10_*, incluyendo TV, lavarropas, "
-                    f"lavavajillas, microondas, aire, freezer, alarma, internet, moto eléctrica, auto eléctrico y "
-                    f"monopatín eléctrico), (2) Movilidad y servicio doméstico (0–2 pts: 1 por tenencia de auto en "
-                    f"s4p11_Auto y 1 por personal doméstico en s4p13_personalDomestico) y (3) Ausencia de ajuste "
-                    f"financiero negativo (0–3 pts: 1 pt por cada respuesta 'No' en descapitalización, refinanciamiento "
-                    f"y endeudamiento en s4p3_*). Tramos: Baja (0–6 pts), Media (7–11 pts) y Alta (12–{es} pts)."
+                    f"movilidad sustentable (0–11 pts: 1 pt por cada bien/servicio en s4p10_*), (2) Movilidad y servicio "
+                    f"doméstico (0–2 pts: 1 por tenencia de auto en s4p11_Auto y 1 por personal doméstico en "
+                    f"s4p13_personalDomestico) y (3) Ausencia de ajuste financiero negativo (0–3 pts: 1 pt por cada "
+                    f"respuesta 'No' en descapitalización, refinanciamiento y endeudamiento en s4p3_*). Tramos: Baja (0–6 pts), "
+                    f"Media (7–11 pts) y Alta (12–{es} pts)."
                 ),
             ],
             "tabla": None,
+            "graficos": [],
         },
         {
             "titulo": "3. Fuentes de Ingreso y Estrategias de Ajuste Financiero",
             "parrafos": [txt_fuentes, txt_ajuste],
             "bullets": [],
             "tabla": None,
+            "graficos": ["fuentes_ajuste"],
         },
         {
             "titulo": "4. Evolución Temporal por Edición (A-24 a B-26)",
             "parrafos": [
                 (
                     "La evolución conjunta de los índices sintéticos y del poder adquisitivo familiar real permite "
-                    "distinguir tres etapas: un deterioro inicial entre A-24 y B-24, un pico de tensión social en C-25 "
-                    "(máximo de vulnerabilidad de 0,74 puntos) y una fase de estabilización y mejora relativa entre "
-                    "D-25 y B-26, donde la solvencia alcanza su máximo de la serie (7,31 puntos) y la vulnerabilidad "
-                    "desciende a 0,44 puntos."
+                    "distinguir un choque inicial entre A-24 y B-24, seguido por una fase de estabilización y mejora "
+                    "relativa hacia B-26, donde la solvencia alcanza su máximo de la serie y la vulnerabilidad desciende "
+                    "de forma sostenida."
                 )
             ],
             "bullets": [],
             "tabla": "trayectoria",
+            "graficos": ["evolucion_vuln_ing", "evolucion_solv_estratos"],
         },
         {
             "titulo": "5. Brechas por Género y Ciclo de Vida (Tramo Etario)",
             "parrafos": [txt_genero, txt_edad],
             "bullets": [],
             "tabla": "genero",
+            "graficos": ["genero_edad"],
         },
         {
             "titulo": "6. Validación Externa por Clase Social Autopercibida",
@@ -233,6 +278,7 @@ def construir_secciones_informe_completo(
             ],
             "bullets": bullets_clase,
             "tabla": "clase",
+            "graficos": ["clase_social"],
         },
     ]
 
@@ -246,6 +292,9 @@ def generar_pdf_a4(
     df_edad: pd.DataFrame | None = None,
     df_cls: pd.DataFrame | None = None,
     meta: dict | None = None,
+    df_dist: pd.DataFrame | None = None,
+    df_ing_gen: pd.DataFrame | None = None,
+    df_ing_edad: pd.DataFrame | None = None,
 ) -> bytes:
     ev = resumen.get("escala_vuln", ESCALA_VULNERABILIDAD)
     es = resumen.get("escala_solv", ESCALA_SOLVENCIA)
@@ -387,6 +436,71 @@ def generar_pdf_a4(
                     pdf.cell(w, 6.5, _a_latin1(v), border=1, align="L" if idx_v == 0 else "R")
                 pdf.ln()
             pdf.ln(3)
+
+        # Inserción de los mismos gráficos del dashboard por sección
+        for bloque_g in sec.get("graficos", []):
+            if bloque_g == "fuentes_ajuste":
+                if df_fuentes is not None and not df_fuentes.empty:
+                    _insertar_grafico_pdf(
+                        pdf,
+                        grafico_barras_horizontales(
+                            df_fuentes,
+                            "Principales Fuentes de Ingreso del Hogar (%)",
+                            PALETA["azul"],
+                        ),
+                    )
+                if df_ajuste is not None and not df_ajuste.empty:
+                    _insertar_grafico_pdf(
+                        pdf,
+                        grafico_barras_horizontales(
+                            df_ajuste,
+                            "Estrategias de Ajuste o Ayuda del Hogar (%)",
+                            PALETA["turquesa"],
+                        ),
+                    )
+
+            elif bloque_g == "evolucion_vuln_ing" and df_tab is not None and not df_tab.empty:
+                _insertar_grafico_pdf(pdf, grafico_evolucion_vulnerabilidad(df_tab))
+                _insertar_grafico_pdf(pdf, grafico_ingreso_real(df_tab))
+
+            elif bloque_g == "evolucion_solv_estratos" and df_tab is not None and not df_tab.empty:
+                _insertar_grafico_pdf(pdf, grafico_evolucion_solvencia(df_tab))
+                if df_dist is not None and not df_dist.empty:
+                    _insertar_grafico_pdf(pdf, grafico_apilado_estratos(df_dist))
+
+            elif bloque_g == "genero_edad":
+                if df_ing_gen is not None and not df_ing_gen.empty:
+                    _insertar_grafico_pdf(
+                        pdf,
+                        grafico_multiserie_dimension(df_ing_gen, "Ingreso Individual Real por Género ($)"),
+                    )
+                if df_ing_edad is not None and not df_ing_edad.empty:
+                    _insertar_grafico_pdf(
+                        pdf,
+                        grafico_multiserie_dimension(df_ing_edad, "Ingreso Familiar Real por Tramo Etario ($)"),
+                    )
+
+            elif bloque_g == "clase_social" and df_cls is not None and not df_cls.empty:
+                _insertar_grafico_pdf(
+                    pdf,
+                    grafico_por_clase(
+                        df_cls,
+                        "Vuln_Eco_Pond",
+                        f"Vulnerabilidad Económica por Clase Autopercibida (0–{ev})",
+                        PALETA["azul"],
+                        y_max=max(2.2, float(df_cls["Vuln_Eco_Pond"].max() * 1.2)),
+                    ),
+                )
+                _insertar_grafico_pdf(
+                    pdf,
+                    grafico_por_clase(
+                        df_cls,
+                        "Solvencia_Pond",
+                        f"Solvencia del Hogar por Clase Autopercibida (0–{es})",
+                        PALETA["esmeralda"],
+                        y_max=float(es + 1),
+                    ),
+                )
 
         pdf.ln(2)
 
