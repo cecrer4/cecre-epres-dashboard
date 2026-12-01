@@ -7,15 +7,30 @@ import requests
 INDEC_BASE_URL = "https://api.indec.gob.ar/v1"
 
 
-def _get_headers(token: str | None = None) -> dict[str, str]:
-    raw_token = (token or os.environ.get("INDEC_TOKEN") or "").strip()
-    if not raw_token:
-        raise ValueError("Falta INDEC_TOKEN (ni argumento token ni variable de entorno).")
-    clean_token = raw_token.removeprefix("Bearer ").strip()
-    return {
-        "Authorization": f"Bearer {clean_token}",
-        "Accept": "application/json",
-    }
+def _resolver_token(token: str | None = None) -> str:
+    candidato = (
+        token
+        or os.environ.get("INDEC_TOKEN")
+        or os.environ.get("INDEC_API_TOKEN")
+        or ""
+    )
+    if not str(candidato).strip():
+        try:
+            import streamlit as st
+
+            if "indec" in st.secrets and st.secrets["indec"].get("token"):
+                candidato = str(st.secrets["indec"]["token"])
+            elif "INDEC_TOKEN" in st.secrets:
+                candidato = str(st.secrets["INDEC_TOKEN"])
+        except Exception:
+            pass
+
+    limpio = str(candidato).strip().removeprefix("Bearer ").strip()
+    if not limpio:
+        raise ValueError(
+            "Falta el token del INDEC (pasá token=..., definí INDEC_TOKEN en el entorno o configurá [indec].token en Secrets)."
+        )
+    return limpio
 
 
 def obtener_serie_ipc(
@@ -32,8 +47,12 @@ def obtener_serie_ipc(
     Descarga desde /ipc_nacional únicamente las filas de número índice
     (tipo_de_indicador == 'Indice') del Nivel General para la región indicada.
     """
+    clean_token = _resolver_token(token=token)
+    headers = {
+        "Authorization": f"Bearer {clean_token}",
+        "Accept": "application/json",
+    }
     url = f"{INDEC_BASE_URL}/ipc_nacional"
-    headers = _get_headers(token=token)
 
     all_rows: list[dict] = []
     offset = 0
