@@ -102,17 +102,9 @@ def deflactar_ingresos_constantes(df: pd.DataFrame, df_ipc: pd.DataFrame) -> tup
     out["_periodo_campo"] = out["Edicion_Cat"].astype(str).map(MES_CAMPO_EDICION)
     out["_ipc_edicion"] = out["_periodo_campo"].map(serie_ipc)
 
-    ediciones_con_fallback: list[str] = []
-    if out["_ipc_edicion"].isna().any():
-        for idx, fila in out[out["_ipc_edicion"].isna()].iterrows():
-            ed = str(fila["Edicion_Cat"])
-            per = str(fila["_periodo_campo"])
-            anteriores = [p for p in serie_ipc.index if str(p) <= per]
-            per_usado = str(anteriores[-1]) if anteriores else str(serie_ipc.index.max())
-            out.at[idx, "_ipc_edicion"] = float(serie_ipc.loc[per_usado])
-            etiqueta = f"{ed}({per})->{per_usado}"
-            if etiqueta not in ediciones_con_fallback:
-                ediciones_con_fallback.append(etiqueta)
+    faltantes = sorted(out.loc[out["_ipc_edicion"].isna(), "Edicion_Cat"].astype(str).unique().tolist())
+    if faltantes:
+        raise RuntimeError(f"Faltan valores de IPC en la serie para las ediciones: {faltantes}")
 
     out["_factor_deflactor"] = ipc_base / out["_ipc_edicion"].astype(float)
     out["Ing_Fam_Real"] = out["Ing_Fam_Nominal"] * out["_factor_deflactor"]
@@ -123,8 +115,6 @@ def deflactar_ingresos_constantes(df: pd.DataFrame, df_ipc: pd.DataFrame) -> tup
         "base_monetaria": periodo_base_txt,
         "ipc_base": ipc_base,
         "fuente_ipc": "IPC Región Pampeana - INDEC",
-        "periodos_ipc_disponibles": list(serie_ipc.index),
-        "ediciones_ipc_fallback": ediciones_con_fallback,
     }
     return out.drop(columns=["_periodo_campo", "_ipc_edicion", "_factor_deflactor"]), meta_ipc
 
