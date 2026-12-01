@@ -59,7 +59,7 @@ def _cargar_y_procesar(
     if df_raw.empty:
         return df_raw, None, None
     df_ipc = obtener_serie_ipc(token=indec_token, region=indec_region)
-    df_proc, meta = procesar_base_epres(df_raw, df_ipc)
+    df_proc, meta = procesar_base_epres(df_raw, df_ipc, region_ipc=indec_region)
     return df_proc, df_ipc, meta
 
 
@@ -349,7 +349,7 @@ with tab_inf:
                     with c1:
                         mostrar(grafico_multiserie_dimension(df_ing_gen, "Ingreso Individual Real por Género ($)"), height=360)
                     with c2:
-                        mostrar(grafico_multiserie_dimension(df_ing_edad, "Ingreso Familiar Real por Tramo Etario ($)"), height=360)
+                        mostrar(grafico_multiserie_dimension(df_ing_edad, "Ingreso Familiar Real por Tramo Etario ($)"), height=390)
                 elif bloque_g == "clase_social":
                     c1, c2 = st.columns(2)
                     with c1:
@@ -374,12 +374,3 @@ with tab_inf:
                             ),
                             height=360,
                         )
-with st.expander("🔍 Diagnóstico IPC y Deflactor (temporal)", expanded=True):
-    st.write("**Metadatos IPC (`meta`):**", meta)
-    st.write("**Serie `df_ipc` utilizada:**")
-    st.dataframe(df_ipc, use_container_width=True)
-    st.write("**Mediana nominal vs. real por edición:**")
-    st.dataframe(
-        df_proc.groupby("Edicion_Cat", observed=True)[["Ing_Fam_Nominal", "Ing_Fam_Real"]].median(),
-        use_container_width=True,
-    )
