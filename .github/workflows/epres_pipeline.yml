@@ -2,7 +2,9 @@ name: Pipeline EPRES CeCRE
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches:
+      - main
+      - master
     paths:
       - "data/**"
       - "src/**"
@@ -29,8 +31,9 @@ jobs:
 
       - name: Validar procesamiento de datos EPRES
         env:
+          PYTHONPATH: .
           INDEC_TOKEN: ${{ secrets.INDEC_TOKEN }}
           INDEC_REGION: "Pampeana"
           SHEET_NAME: "Base de datos Ingresos"
         run: |
-          python -c "import pandas as pd, openpyxl; print('Entorno OK')"
+          python -c "import pandas as pd, openpyxl; from src.api_indec import obtener_serie_ipc; df_ipc = obtener_serie_ipc(region='Pampeana'); print('Entorno y API IPC OK | Filas:', len(df_ipc))"
