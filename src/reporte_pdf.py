@@ -4,6 +4,7 @@ from datetime import date
 import io
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from fpdf import FPDF
@@ -54,8 +55,86 @@ def _grafico_a_png_plotly(fig, width: int = 920, height: int = 440) -> io.BytesI
     return buf
 
 
+def _a_lista(seq) -> list:
+    if seq is None:
+        return []
+    if isinstance(seq, (pd.Series, pd.Index, np.ndarray)):
+        return seq.tolist()
+    if isinstance(seq, (list, tuple)):
+        return list(seq)
+    return [seq]
+
+
+def _a_flotantes(seq, default_nan: bool = True) -> list[float]:
+    out: list[float] = []
+    for v in _a_lista(seq):
+        if v is None:
+            out.append(np.nan if default_nan else 0.0)
+            continue
+        try:
+            if pd.isna(v):
+                out.append(np.nan if default_nan else 0.0)
+                continue
+        except (TypeError, ValueError):
+            pass
+        try:
+            out.append(float(v))
+        except (TypeError, ValueError):
+            out.append(np.nan if default_nan else 0.0)
+    return out
+
+
+def _a_categorias(seq) -> list[str]:
+    out: list[str] = []
+    for v in _a_lista(seq):
+        if v is None:
+            out.append("")
+            continue
+        try:
+            if pd.isna(v):
+                out.append("")
+                continue
+        except (TypeError, ValueError):
+            pass
+        out.append(str(v))
+    return out
+
+
+def _resolver_color_traza(traza, fallback_idx: int = 0):
+    paleta_def = [
+        PALETA.get("azul", "#1950A3"),
+        PALETA.get("turquesa", "#0097B2"),
+        PALETA.get("esmeralda", "#01A587"),
+        "#64748B",
+        "#F59E0B",
+        "#6366F1",
+    ]
+    default_col = paleta_def[fallback_idx % len(paleta_def)]
+
+    tipo = getattr(traza, "type", "scatter")
+    if tipo == "bar":
+        marker = getattr(traza, "marker", None)
+        col = getattr(marker, "color", None) if marker is not None else None
+        if col is None:
+            return default_col
+        if isinstance(col, str):
+            return col
+        col_list = _a_lista(col)
+        if len(col_list) == 1 and isinstance(col_list[0], str):
+            return col_list[0]
+        if len(col_list) > 1 and all(isinstance(c, str) for c in col_list):
+            return col_list
+        return default_col
+
+    line = getattr(traza, "line", None)
+    col = getattr(line, "color", None) if line is not None else None
+    if isinstance(col, str) and col.strip():
+        return col
+    return default_col
+
+
 def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
-    """Respaldo en matplotlib a partir de los datos de la figura Plotly si kaleido falla."""
+    """Respaldo en matplotlib a partir de los datos de la figura Plotly si kaleido no está disponible."""
     if fig is None or not getattr(fig, "data", None):
         return None
 
@@ -66,37 +145,74 @@ def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
 
     titulo = ""
     if getattr(fig, "layout", None) and getattr(fig.layout, "title", None):
-        titulo = str(fig.layout.title.text or "")
+        titulo = str(getattr(fig.layout.title, "text", "") or "")
 
-    for traza in fig.data:
+    barmode = str(getattr(getattr(fig, "layout", None), "barmode", "") or "")
+    show_legend_layout = getattr(getattr(fig, "layout", None), "showlegend", True)
+    acum_y_bar: dict[str, float] = {}
+    acum_x_barh: dict[str, float] = {}
+
+    for idx_t, traza in enumerate(fig.data):
         tipo = getattr(traza, "type", "scatter")
         nombre = str(getattr(traza, "name", "") or "")
-        mostrar_leyenda = bool(nombre) and getattr(fig.layout, "showlegend", True) is not False
+        mostrar_leyenda = bool(nombre) and (show_legend_layout is not False)
+        color = _resolver_color_traza(traza, fallback_idx=idx_t)
 
         if tipo == "bar":
             orient = getattr(traza, "orientation", "v")
-            color = None
-            if getattr(traza, "marker", None) and getattr(traza.marker, "color", None):
-                color = traza.marker.color
             if orient == "h":
-                y_vals = list(traza.y or [])
-                x_vals = [float(v) if v is not None else 0.0 for v in (traza.x or [])]
-                ax.barh(y_vals, x_vals, color=color, label=nombre if mostrar_leyenda else None)
+                y_cats = _a_categorias(getattr(traza, "y", None))
+                x_vals = _a_flotantes(getattr(traza, "x", None), default_nan=False)
+                n_pts = min(len(y_cats), len(x_vals))
+                if n_pts == 0:
+                    continue
+                y_cats = y_cats[:n_pts]
+                x_vals = x_vals[:n_pts]
+                lefts = None
+                if barmode == "stack":
+                    lefts = [acum_x_barh.get(c, 0.0) for c in y_cats]
+                    for c, xv in zip(y_cats, x_vals):
+                        acum_x_barh[c] = acum_x_barh.get(c, 0.0) + xv
+                ax.barh(
+                    y_cats,
+                    x_vals,
+                    left=lefts,
+                    color=color,
+                    label=nombre if mostrar_leyenda else None,
+                )
             else:
-                x_vals = [str(v) for v in (traza.x or [])]
-                y_vals = [float(v) if v is not None else 0.0 for v in (traza.y or [])]
-                ax.bar(x_vals, y_vals, color=color, label=nombre if mostrar_leyenda else None)
+                x_cats = _a_categorias(getattr(traza, "x", None))
+                y_vals = _a_flotantes(getattr(traza, "y", None), default_nan=False)
+                n_pts = min(len(x_cats), len(y_vals))
+                if n_pts == 0:
+                    continue
+                x_cats = x_cats[:n_pts]
+                y_vals = y_vals[:n_pts]
+                bottoms = None
+                if barmode == "stack":
+                    bottoms = [acum_y_bar.get(c, 0.0) for c in x_cats]
+                    for c, yv in zip(x_cats, y_vals):
+                        acum_y_bar[c] = acum_y_bar.get(c, 0.0) + yv
+                ax.bar(
+                    x_cats,
+                    y_vals,
+                    bottom=bottoms,
+                    color=color,
+                    label=nombre if mostrar_leyenda else None,
+                )
         else:
-            x_vals = [str(v) for v in (traza.x or [])]
-            y_vals = [float(v) if v is not None else float("nan") for v in (traza.y or [])]
-            color = None
-            if getattr(traza, "line", None) and getattr(traza.line, "color", None):
-                color = traza.line.color
-            modo = str(getattr(traza, "mode", "lines+markers"))
+            x_cats = _a_categorias(getattr(traza, "x", None))
+            y_vals = _a_flotantes(getattr(traza, "y", None), default_nan=True)
+            n_pts = min(len(x_cats), len(y_vals))
+            if n_pts == 0:
+                continue
+            x_cats = x_cats[:n_pts]
+            y_vals = y_vals[:n_pts]
+            modo = str(getattr(traza, "mode", "lines+markers") or "")
             marker = "o" if "markers" in modo else None
             linestyle = "-" if "lines" in modo else ""
             ax.plot(
-                x_vals,
+                x_cats,
                 y_vals,
                 marker=marker,
                 linestyle=linestyle,
@@ -126,23 +242,24 @@ def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
 
 
 def _fig_a_png_buffer(fig, width: int = 920, height: int = 440) -> tuple[io.BytesIO | None, str | None]:
+    if fig is None:
+        return None, "Sin figura"
+
     try:
         buf = _grafico_a_png_plotly(fig, width=width, height=height)
         if buf is not None:
             return buf, None
-    except Exception as exc_plotly:
-        err_plotly = str(exc_plotly)
-    else:
-        err_plotly = "Sin figura"
+    except Exception:
+        pass
 
     try:
         buf_mpl = _grafico_a_png_matplotlib(fig)
         if buf_mpl is not None:
             return buf_mpl, None
     except Exception as exc_mpl:
-        return None, f"Plotly: {err_plotly} | Matplotlib: {exc_mpl}"
+        return None, f"Matplotlib: {exc_mpl}"
 
-    return None, f"Plotly: {err_plotly}"
+    return None, "No se pudo generar imagen para el gráfico"
 
 
 def _insertar_grafico_pdf(pdf: FPDF, fig, ancho_mm: float = 180.0, alto_mm: float = 86.0) -> None:
