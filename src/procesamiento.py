@@ -93,6 +93,7 @@ def deflactar_ingresos_constantes(df: pd.DataFrame, df_ipc: pd.DataFrame) -> tup
     out["_periodo_campo"] = out["Edicion_Cat"].astype(str).map(MES_CAMPO_EDICION)
     out["_ipc_edicion"] = out["_periodo_campo"].map(serie_ipc)
 
+    print("=== PERIODOS DISPONIBLES EN SERIE_IPC ===", list(serie_ipc.index))
     if out["_ipc_edicion"].isna().any():
         faltantes = sorted(out.loc[out["_ipc_edicion"].isna(), "Edicion_Cat"].astype(str).unique().tolist())
         raise RuntimeError(f"Faltan valores de IPC en la serie para las ediciones: {faltantes}")
