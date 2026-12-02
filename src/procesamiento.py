@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 import numpy as np
 import pandas as pd
 
@@ -35,6 +36,24 @@ MESES_ES = {
 
 PERIODO_BASE_CONSTANTE = "202610"
 REGION_IPC_DEFAULT = "Pampeana"
+
+SUFIJOS_EQUIP_EXCLUIDOS = {
+    "_motoelectrica",
+    "_autoelectrico",
+    "_monoelectrica",
+}
+
+
+def _normalizar_nombre_col(nombre: str) -> str:
+    txt = unicodedata.normalize("NFKD", str(nombre).strip().lower())
+    return "".join(ch for ch in txt if not unicodedata.combining(ch))
+
+
+def _es_columna_equip_valida(col: str) -> bool:
+    norm = _normalizar_nombre_col(col)
+    if not norm.startswith("s4p10_"):
+        return False
+    return not any(norm.endswith(suf) for suf in SUFIJOS_EQUIP_EXCLUIDOS)
 
 
 def _es_afirmativo(serie: pd.Series) -> pd.Series:
@@ -302,12 +321,14 @@ def procesar_base_epres(
             pd.to_numeric(df["Ind_Solvencia_Hogar"], errors="coerce").fillna(0.0)
         )
     else:
-        cols_equip = [c for c in df.columns if c.startswith("s4p10_")]
+        cols_equip = [c for c in df.columns if _es_columna_equip_valida(c)]
         equip = (
             sum(_es_afirmativo(df[c]).astype(float) for c in cols_equip)
             if cols_equip
             else 0.0
         )
+        equip = np.minimum(equip, 8.0)
+
         auto = (
             _puntos_autos(df["s4p11_Auto"], max_autos=3)
             if "s4p11_Auto" in df.columns
@@ -332,11 +353,13 @@ def procesar_base_epres(
             if cols_ajuste
             else 0.0
         )
-        df["Solvencia_Pond"] = (equip + auto + dom + sin_ajuste).clip(
-            0, ESCALA_SOLVENCIA
-        )
+        df["Solvencia_Pond"] = (
+            pd.Series(equip, index=df.index) + auto + dom + sin_ajuste
+        ).clip(0, ESCALA_SOLVENCIA)
 
-    limite_sup = max(float(ESCALA_SOLVENCIA) + 1.0, float(df["Solvencia_Pond"].max()) + 1.0)
+    limite_sup = max(
+        float(ESCALA_SOLVENCIA) + 1.0, float(df["Solvencia_Pond"].max()) + 1.0
+    )
     df["Estrato_Solvencia"] = pd.cut(
         df["Solvencia_Pond"],
         bins=[-0.1, 5.5, 10.5, limite_sup],
