@@ -337,14 +337,13 @@ def procesar_base_epres(
         )
 
     limite_sup = max(float(ESCALA_SOLVENCIA) + 1.0, float(df["Solvencia_Pond"].max()) + 1.0)
-    bins_solv = [-0.1, 6.5, 11.5, limite_sup]
     df["Estrato_Solvencia"] = pd.cut(
         df["Solvencia_Pond"],
-        bins=bins_solv,
+        bins=[-0.1, 5.5, 10.5, limite_sup],
         labels=[
-            "Solvencia baja (0–6)",
-            "Solvencia media (7–11)",
-            f"Solvencia alta (12–{ESCALA_SOLVENCIA})",
+            "Solvencia baja (0–5)",
+            "Solvencia media (6–10)",
+            f"Solvencia alta (11–{ESCALA_SOLVENCIA})",
         ],
     )
 
