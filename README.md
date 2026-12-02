@@ -1,2 +1,2 @@
 # cecre-epres-dashboard
-Indicadpores y dashboard a partir de EPRES 
+Indicadores y dashboard a partir de EPRES 
