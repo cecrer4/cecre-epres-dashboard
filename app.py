@@ -238,10 +238,11 @@ with tab_ind2:
 
     with st.container(border=True):
         st.markdown(
-            f"**¿Qué mide este indicador?** Evalúa el respaldo material y financiero del hogar a partir de tres bloques: "
-            f"(1) **Equipamiento, conectividad y movilidad sustentable** (0–11 pts: 1 punto por cada ítem en `s4p10_*`), "
-            f"(2) **Movilidad y servicio doméstico** (evaluados por separado: en `s4p11_Auto` suma `0` puntos si no tiene auto, `1` punto si tiene 1 auto, `2` puntos si tiene 2 autos y `3` puntos si tiene 3 autos; y en `s4p13_personalDomestico` vale `0` si no tiene personal doméstico y `1` si tiene) y "
-            f"(3) **Ausencia de ajuste financiero negativo** (0–3 pts: 1 punto por cada respuesta *No* en descapitalización, refinanciamiento y endeudamiento en `s4p3_*`)."
+            f"**¿Qué mide este indicador?** Evalúa el respaldo material y financiero del hogar a partir de 4 bloques: "
+            f"(1) **Equipamiento y conectividad** (0–11 pts: 1 punto por cada ítem en `s4p10_*`), "
+            f"(2) **Movilidad** (`s4p11_Auto`: 0 si no tiene auto, 1 si tiene 1 auto, 2 si tiene 2 autos, 3 si tiene 3 autos), "
+            f"(3) **Servicio doméstico** (`s4p13_personalDomestico`: 0 si no tiene y 1 si tiene), "
+            f"(4) **Ausencia de ajuste financiero negativo** (0–3 pts: 1 punto por cada respuesta *No* en descapitalización, refinanciamiento y endeudamiento en `s4p3_*`)."
         )
         s_b, s_m, s_a = st.columns(3)
         s_b.error(
