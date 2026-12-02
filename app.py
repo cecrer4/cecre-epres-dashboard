@@ -135,9 +135,9 @@ with tab_ind1:
     with st.container(border=True):
         st.markdown(
             f"**¿Qué mide este indicador?** Resume la exposición de los hogares a tensiones económicas cotidianas a partir de tres componentes: "
-            f"(1) **Insuficiencia de ingresos** (0–1 pt: 1 punto si el ingreso no alcanza y existen dificultades en `s4p4_CapacidadAhorro`), "
-            f"(2) **Privación alimentaria** (0 o 2 pts: 2 puntos ante respuesta afirmativa en `s4p5_Hambre`) y "
-            f"(3) **Asistencia externa** (0–5 pts: 1 punto por cada ayuda afirmativa en planes sociales o allegados en `s4p2_*`)."
+            f"(1) **Insuficiencia de ingresos** (0–1 pt: 1 punto si el ingreso no alcanza y existen dificultades en capacidad de ahorro), "
+            f"(2) **Privación alimentaria** (0 o 2 pts: 2 puntos ante respuesta afirmativa en cuanto a falta de alimento) y "
+            f"(3) **Asistencia externa** (0–5 pts: 1 punto por cada ayuda afirmativa en planes sociales o allegados)."
         )
         c_b, c_m, c_a = st.columns(3)
         c_b.info(
@@ -239,10 +239,10 @@ with tab_ind2:
     with st.container(border=True):
         st.markdown(
             f"**¿Qué mide este indicador?** Evalúa el respaldo material y financiero del hogar a partir de 4 bloques: "
-            f"(1) **Equipamiento y conectividad** (0–8 pts: 1 punto por cada ítem válido en `s4p10_*`, excluyendo moto eléctrica, auto eléctrico y monopatín eléctrico), "
-            f"(2) **Movilidad** (`s4p11_Auto`: 0 si no tiene auto, 1 si tiene 1 auto, 2 si tiene 2 autos, 3 si tiene 3 autos), "
-            f"(3) **Servicio doméstico** (`s4p13_personalDomestico`: 0 si no tiene y 1 si tiene), "
-            f"(4) **Ausencia de ajuste financiero negativo** (0–3 pts: 1 punto por cada respuesta *No* en descapitalización, refinanciamiento y endeudamiento en `s4p3_*`)."
+            f"(1) **Equipamiento y conectividad** (0–8 pts: 1 punto por cada ítem válido en cuanto a posesiones del hogar), "
+            f"(2) **Movilidad** (Posesión de Auto: 0 si no tiene, 1 si tiene 1 auto, 2 si tiene 2 autos, 3 si tiene 3 autos, excluyendo moto eléctrica, auto eléctrico y monopatín eléctrico), "
+            f"(3) **Servicio doméstico** (0 si no tiene y 1 si tiene), "
+            f"(4) **Ausencia de ajuste financiero negativo** (0–3 pts: 1 punto por cada respuesta *No* en descapitalización, refinanciamiento y endeudamiento)."
         )
         s_b, s_m, s_a = st.columns(3)
         s_b.error(
