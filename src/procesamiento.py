@@ -38,9 +38,9 @@ PERIODO_BASE_CONSTANTE = "202610"
 REGION_IPC_DEFAULT = "Pampeana"
 
 SUFIJOS_EQUIP_EXCLUIDOS = {
-    "_motoelectrica",
-    "_autoelectrico",
-    "_monoelectrica",
+    "_motoelEctrica",
+    "_autoelEctrico",
+    "_monoelEctrica",
 }
 
 
