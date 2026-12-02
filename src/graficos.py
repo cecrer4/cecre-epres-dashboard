@@ -184,6 +184,8 @@ def grafico_evolucion_solvencia(df_tab: pd.DataFrame) -> go.Figure:
     fig = go.Figure()
     if df_tab is None or df_tab.empty:
         return fig
+    y_vals = pd.to_numeric(df_tab["Solvencia_Pond"], errors="coerce").dropna()
+    y_top = max(float(ESCALA_SOLVENCIA) * 0.75, float(y_vals.max()) * 1.22) if not y_vals.empty else float(ESCALA_SOLVENCIA)
     fig.add_trace(
         go.Bar(
             x=df_tab["Edicion_Cat"].astype(str),
@@ -196,7 +198,7 @@ def grafico_evolucion_solvencia(df_tab: pd.DataFrame) -> go.Figure:
         )
     )
     fig.update_layout(title=f"Solvencia del Hogar Media Ponderada por Edición (0–{ESCALA_SOLVENCIA})")
-    fig.update_yaxes(range=[0, ESCALA_SOLVENCIA + 1.2])
+    fig.update_yaxes(range=[0, y_top])
     return fig
 
 
