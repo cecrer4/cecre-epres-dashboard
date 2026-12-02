@@ -16,13 +16,13 @@ def grafico_evolucion_vulnerabilidad(df_tab: pd.DataFrame) -> go.Figure:
         go.Bar(
             x=df_tab["Edicion_Cat"].astype(str),
             y=df_tab["Vuln_Eco_Pond"],
-            name=f"Vulnerabilidad económica (0–{ESCALA_VULNERABILIDAD})",
+            name=f"Vulnerabilidad media ponderada (0–{ESCALA_VULNERABILIDAD})",
             marker_color=PALETA["turquesa"],
             text=df_tab["Vuln_Eco_Pond"].map(lambda v: f"{v:.2f}".replace(".", ",")),
             textposition="outside",
         )
     )
-    fig.update_layout(title=f"Vulnerabilidad Económica Ponderada por Edición (0–{ESCALA_VULNERABILIDAD})")
+    fig.update_layout(title=f"Vulnerabilidad Económica Media Ponderada por Edición (0–{ESCALA_VULNERABILIDAD})")
     fig.update_yaxes(range=[0, y_top])
     return fig
 
@@ -35,16 +35,50 @@ def grafico_ingreso_real(df_tab: pd.DataFrame) -> go.Figure:
         go.Scatter(
             x=df_tab["Edicion_Cat"].astype(str),
             y=df_tab["Ing_Fam_Med_Pond"],
-            mode="lines+markers",
-            name="Ingreso familiar mediano real ($)",
+            mode="lines+markers+text",
+            name="Mediana ponderada ($)",
+            text=df_tab["Ing_Fam_Med_Pond"].map(lambda v: f"${v:,.0f}".replace(",", "§").replace(".", ",").replace("§", ".") if pd.notna(v) else ""),
+            textposition="top center",
             line=dict(color=PALETA["azul"], width=3),
-            marker=dict(size=9, color=PALETA["esmeralda"]),
-            fill="tozeroy",
-            fillcolor="rgba(0, 151, 178, 0.08)",
+            marker=dict(size=8, color=PALETA["azul"]),
         )
     )
-    fig.update_layout(title="Mediana Ponderada del Ingreso Familiar Real ($)")
+    if "Ing_Fam_Media_Pond" in df_tab.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=df_tab["Edicion_Cat"].astype(str),
+                y=df_tab["Ing_Fam_Media_Pond"],
+                mode="lines+markers+text",
+                name="Media ponderada ($)",
+                text=df_tab["Ing_Fam_Media_Pond"].map(lambda v: f"${v:,.0f}".replace(",", "§").replace(".", ",").replace("§", ".") if pd.notna(v) else ""),
+                textposition="bottom center",
+                line=dict(color=PALETA["esmeralda"], width=2.5, dash="dash"),
+                marker=dict(size=8, color=PALETA["esmeralda"]),
+            )
+        )
+    fig.update_layout(title="Ingreso Familiar Real: Mediana vs. Media Ponderada ($)")
     fig.update_yaxes(tickprefix="$")
+    return fig
+
+
+def grafico_ingreso_real_media(df_tab: pd.DataFrame) -> go.Figure:
+    fig = go.Figure()
+    if df_tab is None or df_tab.empty or "Ing_Fam_Media_Pond" not in df_tab.columns:
+        return fig
+    y_vals = pd.to_numeric(df_tab["Ing_Fam_Media_Pond"], errors="coerce").dropna()
+    y_top = float(y_vals.max()) * 1.22 if not y_vals.empty else 1.0
+    fig.add_trace(
+        go.Bar(
+            x=df_tab["Edicion_Cat"].astype(str),
+            y=df_tab["Ing_Fam_Media_Pond"],
+            name="Ingreso familiar medio real ($)",
+            marker_color=PALETA["azul"],
+            text=df_tab["Ing_Fam_Media_Pond"].map(lambda v: f"${v:,.0f}".replace(",", "§").replace(".", ",").replace("§", ".") if pd.notna(v) else ""),
+            textposition="outside",
+        )
+    )
+    fig.update_layout(title="Media Ponderada del Ingreso Familiar Real por Edición ($)")
+    fig.update_yaxes(range=[0, y_top], tickprefix="$")
     return fig
 
 
@@ -77,13 +111,13 @@ def grafico_evolucion_solvencia(df_tab: pd.DataFrame) -> go.Figure:
         go.Bar(
             x=df_tab["Edicion_Cat"].astype(str),
             y=df_tab["Solvencia_Pond"],
-            name=f"Solvencia ponderada (0–{ESCALA_SOLVENCIA})",
+            name=f"Solvencia media ponderada (0–{ESCALA_SOLVENCIA})",
             marker_color=PALETA["esmeralda"],
             text=df_tab["Solvencia_Pond"].map(lambda v: f"{v:.2f}".replace(".", ",")),
             textposition="outside",
         )
     )
-    fig.update_layout(title=f"Solvencia del Hogar Ponderada por Edición (0–{ESCALA_SOLVENCIA})")
+    fig.update_layout(title=f"Solvencia del Hogar Media Ponderada por Edición (0–{ESCALA_SOLVENCIA})")
     fig.update_yaxes(range=[0, ESCALA_SOLVENCIA + 1])
     return fig
 
@@ -100,6 +134,8 @@ def grafico_apilado_estratos(df_dist: pd.DataFrame) -> go.Figure:
                 y=df_dist[col],
                 name=str(col),
                 marker_color=PALETA_CECRE[idx % len(PALETA_CECRE)],
+                text=df_dist[col].map(lambda v: f"{v:.1f}%".replace(".", ",") if pd.notna(v) and v >= 6.0 else ""),
+                textposition="inside",
             )
         )
     fig.update_layout(
@@ -123,7 +159,7 @@ def grafico_multiserie_dimension(df_ser: pd.DataFrame, titulo: str) -> go.Figure
                 mode="lines+markers",
                 name=str(col),
                 line=dict(color=PALETA_CECRE[idx % len(PALETA_CECRE)], width=2.5),
-                marker=dict(size=8),
+                marker=dict(size=7),
             )
         )
     fig.update_layout(title=titulo)
@@ -133,18 +169,24 @@ def grafico_multiserie_dimension(df_ser: pd.DataFrame, titulo: str) -> go.Figure
 
 def grafico_por_clase(df_cls: pd.DataFrame, col_y: str, titulo: str, color: str, y_max: float) -> go.Figure:
     fig = go.Figure()
-    if df_cls is None or df_cls.empty:
+    if df_cls is None or df_cls.empty or col_y not in df_cls.columns:
         return fig
+    es_pesos = "$" in titulo or "Ing" in col_y
+    etiquetas = (
+        df_cls[col_y].map(lambda v: f"${v:,.0f}".replace(",", "§").replace(".", ",").replace("§", ".") if pd.notna(v) else "")
+        if es_pesos
+        else df_cls[col_y].map(lambda v: f"{v:.2f}".replace(".", ",") if pd.notna(v) else "")
+    )
     fig.add_trace(
         go.Bar(
             x=df_cls["Clase"].astype(str),
             y=df_cls[col_y],
             name=titulo,
             marker_color=color,
-            text=df_cls[col_y].map(lambda v: f"{v:.2f}".replace(".", ",")),
+            text=etiquetas,
             textposition="outside",
         )
     )
     fig.update_layout(title=titulo)
-    fig.update_yaxes(range=[0, y_max])
+    fig.update_yaxes(range=[0, y_max], tickprefix="$" if es_pesos else None)
     return fig
