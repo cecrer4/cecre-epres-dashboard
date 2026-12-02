@@ -38,9 +38,9 @@ PERIODO_BASE_CONSTANTE = "202610"
 REGION_IPC_DEFAULT = "Pampeana"
 
 SUFIJOS_EQUIP_EXCLUIDOS = {
-    "_motoElectrica",
-    "_autoElectrico",
-    "_monoElectrica",
+    "_motoelectrica",
+    "_autoelectrico",
+    "_monoelectrica",
 }
 
 
@@ -306,13 +306,17 @@ def procesar_base_epres(
             pd.Series(insuf, index=df.index) + hambre + asist
         ).clip(0, ESCALA_VULNERABILIDAD)
 
+    limite_sup_vuln = max(
+        float(ESCALA_VULNERABILIDAD) + 1.0, float(df["Vuln_Eco_Pond"].max()) + 1.0
+    )
     df["Estrato_Vulnerabilidad"] = pd.cut(
         df["Vuln_Eco_Pond"],
-        bins=[-0.1, 0.5, 2.5, float(ESCALA_VULNERABILIDAD) + 1],
+        bins=[-0.1, 0.5, 2.5, 5.5, limite_sup_vuln],
         labels=[
             "Sin vulnerabilidad (0)",
-            "Vulnerabilidad moderada (1–2)",
-            f"Vulnerabilidad alta (3–{ESCALA_VULNERABILIDAD})",
+            "Vulnerabilidad baja (1–2)",
+            "Vulnerabilidad intermedia (3–5)",
+            f"Vulnerabilidad alta (6–{ESCALA_VULNERABILIDAD})",
         ],
     )
 
