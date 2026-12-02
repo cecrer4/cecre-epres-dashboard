@@ -7,7 +7,10 @@ from src.config import ESCALA_SOLVENCIA, ESCALA_VULNERABILIDAD
 
 
 def _promedio_ponderado(grupo: pd.DataFrame, col_valor: str, col_peso: str = "PONDH") -> float:
-    w = pd.to_numeric(grupo[col_peso], errors="coerce").fillna(0.0)
+    if col_valor not in grupo.columns:
+        return np.nan
+    peso_col = col_peso if col_peso in grupo.columns else "PONDH"
+    w = pd.to_numeric(grupo[peso_col], errors="coerce").fillna(0.0) if peso_col in grupo.columns else pd.Series(1.0, index=grupo.index)
     v = pd.to_numeric(grupo[col_valor], errors="coerce")
     mask = v.notna() & (w > 0)
     if not mask.any() or w[mask].sum() == 0:
@@ -34,7 +37,7 @@ def _mediana_ponderada(serie_val: pd.Series, serie_peso: pd.Series) -> float:
 def _incidencia_si(df: pd.DataFrame, columnas_etiquetas: list[tuple[str, str]]) -> pd.DataFrame:
     if df is None or df.empty:
         return pd.DataFrame(columns=["Concepto", "Pct"])
-    pesos = pd.to_numeric(df["PONDH"], errors="coerce").fillna(1.0)
+    pesos = pd.to_numeric(df["PONDH"], errors="coerce").fillna(1.0) if "PONDH" in df.columns else pd.Series(1.0, index=df.index)
     tot = pesos.sum() if pesos.sum() > 0 else 1.0
     filas = []
     for col, etiqueta in columnas_etiquetas:
@@ -78,7 +81,8 @@ def construir_tabulado(df: pd.DataFrame, col_grupo: str = "Edicion_Cat", observe
     for clave, g in df.groupby(col_grupo, observed=observed):
         if g.empty:
             continue
-        pesos = pd.to_numeric(g["PONDH"], errors="coerce").fillna(1.0)
+        pesos = pd.to_numeric(g["PONDH"], errors="coerce").fillna(1.0) if "PONDH" in g.columns else pd.Series(1.0, index=g.index)
+        pesos_ind = pd.to_numeric(g["PONDPGE"], errors="coerce").fillna(1.0) if "PONDPGE" in g.columns else pesos
         tot_p = pesos.sum() if pesos.sum() > 0 else 1.0
         vuln_s = pd.to_numeric(g["Vuln_Eco_Pond"], errors="coerce")
         pct_sin_vuln = float(pesos[vuln_s == 0].sum() / tot_p * 100.0)
@@ -89,12 +93,14 @@ def construir_tabulado(df: pd.DataFrame, col_grupo: str = "Edicion_Cat", observe
                 col_grupo: str(clave),
                 "Casos_N": int(len(g)),
                 "Hogares_Pond": float(tot_p),
-                "Vuln_Eco_Pond": _promedio_ponderado(g, "Vuln_Eco_Pond"),
+                "Vuln_Eco_Pond": _promedio_ponderado(g, "Vuln_Eco_Pond", "PONDH"),
                 "Sin_Vuln_Pct": pct_sin_vuln,
                 "Vuln_Alta_Pct": pct_vuln_alta,
-                "Solvencia_Pond": _promedio_ponderado(g, "Solvencia_Pond"),
-                "Ing_Fam_Med_Pond": _mediana_ponderada(g["Ing_Fam_Real"], g["PONDH"]),
-                "Ing_Ind_Med_Pond": _mediana_ponderada(g["Ing_Ind_Real"], g["PONDPGE"] if "PONDPGE" in g.columns else g["PONDH"]),
+                "Solvencia_Pond": _promedio_ponderado(g, "Solvencia_Pond", "PONDH"),
+                "Ing_Fam_Med_Pond": _mediana_ponderada(g["Ing_Fam_Real"], pesos),
+                "Ing_Fam_Media_Pond": _promedio_ponderado(g, "Ing_Fam_Real", "PONDH"),
+                "Ing_Ind_Med_Pond": _mediana_ponderada(g["Ing_Ind_Real"], pesos_ind),
+                "Ing_Ind_Media_Pond": _promedio_ponderado(g, "Ing_Ind_Real", "PONDPGE" if "PONDPGE" in g.columns else "PONDH"),
             }
         )
     return pd.DataFrame(filas)
@@ -105,7 +111,7 @@ def distribucion_niveles_por_edicion(df: pd.DataFrame, col_nivel: str = "Estrato
         return pd.DataFrame()
 
     tmp = df.copy()
-    tmp["_peso"] = pd.to_numeric(tmp["PONDH"], errors="coerce").fillna(1.0)
+    tmp["_peso"] = pd.to_numeric(tmp["PONDH"], errors="coerce").fillna(1.0) if "PONDH" in tmp.columns else 1.0
     piv = tmp.pivot_table(
         index="Edicion_Cat",
         columns=col_nivel,
@@ -119,16 +125,26 @@ def distribucion_niveles_por_edicion(df: pd.DataFrame, col_nivel: str = "Estrato
     return pct.reset_index()
 
 
-def serie_por_dimension_edicion(df: pd.DataFrame, col_dim: str, col_valor: str) -> pd.DataFrame:
+def serie_por_dimension_edicion(
+    df: pd.DataFrame,
+    col_dim: str,
+    col_valor: str,
+    estadistico: str = "mediana",
+) -> pd.DataFrame:
     if df is None or df.empty or col_dim not in df.columns or col_valor not in df.columns:
         return pd.DataFrame()
+    col_peso = "PONDPGE" if (col_valor == "Ing_Ind_Real" and "PONDPGE" in df.columns) else "PONDH"
     filas = []
     for ed, g_ed in df.groupby("Edicion_Cat", observed=True):
         fila = {"Edicion_Cat": str(ed)}
         for cat, g_cat in g_ed.groupby(col_dim, observed=True):
             if str(cat).strip() in {"", "nan", "None", "Nc"}:
                 continue
-            fila[str(cat)] = _mediana_ponderada(g_cat[col_valor], g_cat["PONDH"])
+            pesos = pd.to_numeric(g_cat[col_peso], errors="coerce").fillna(1.0) if col_peso in g_cat.columns else pd.Series(1.0, index=g_cat.index)
+            if estadistico == "media":
+                fila[str(cat)] = _promedio_ponderado(g_cat, col_valor, col_peso)
+            else:
+                fila[str(cat)] = _mediana_ponderada(g_cat[col_valor], pesos)
         filas.append(fila)
     return pd.DataFrame(filas)
 
@@ -142,13 +158,15 @@ def resumen_por_clase_social(df: pd.DataFrame) -> pd.DataFrame:
         c_str = str(cls).strip()
         if c_str in {"", "nan", "None", "Nc", "Alta"} or len(g) < 10:
             continue
+        pesos = pd.to_numeric(g["PONDH"], errors="coerce").fillna(1.0) if "PONDH" in g.columns else pd.Series(1.0, index=g.index)
         filas.append(
             {
                 "Clase": c_str,
                 "Casos_N": int(len(g)),
-                "Vuln_Eco_Pond": _promedio_ponderado(g, "Vuln_Eco_Pond"),
-                "Solvencia_Pond": _promedio_ponderado(g, "Solvencia_Pond"),
-                "Ing_Fam_Med_Pond": _mediana_ponderada(g["Ing_Fam_Real"], g["PONDH"]),
+                "Vuln_Eco_Pond": _promedio_ponderado(g, "Vuln_Eco_Pond", "PONDH"),
+                "Solvencia_Pond": _promedio_ponderado(g, "Solvencia_Pond", "PONDH"),
+                "Ing_Fam_Med_Pond": _mediana_ponderada(g["Ing_Fam_Real"], pesos),
+                "Ing_Fam_Media_Pond": _promedio_ponderado(g, "Ing_Fam_Real", "PONDH"),
             }
         )
     res = pd.DataFrame(filas)
@@ -181,6 +199,12 @@ def resumen_indicadores(df: pd.DataFrame) -> dict:
             "ing_fam_anterior": 0.0,
             "ing_fam_min": 0.0,
             "ed_ing_min": "B-24",
+            "ing_fam_media_actual": 0.0,
+            "ing_fam_media_anterior": 0.0,
+            "ing_fam_media_global": 0.0,
+            "ing_ind_media_actual": 0.0,
+            "vuln_media_global": 0.0,
+            "solv_media_global": 0.0,
         }
 
     tab = construir_tabulado(df, "Edicion_Cat", observed=True)
@@ -205,12 +229,20 @@ def resumen_indicadores(df: pd.DataFrame) -> dict:
     ing_fam_min = float(tab["Ing_Fam_Med_Pond"].iloc[idx_imin]) if not tab.empty else 0.0
     ed_ing_min = str(tab["Edicion_Cat"].iloc[idx_imin]) if not tab.empty else "B-24"
 
+    ing_fam_media_actual = float(tab["Ing_Fam_Media_Pond"].iloc[-1]) if not tab.empty else 0.0
+    ing_fam_media_anterior = float(tab["Ing_Fam_Media_Pond"].iloc[0]) if not tab.empty else 0.0
+    ing_ind_media_actual = float(tab["Ing_Ind_Media_Pond"].iloc[-1]) if not tab.empty else 0.0
+
+    ing_fam_media_global = _promedio_ponderado(df, "Ing_Fam_Real", "PONDH")
+    vuln_media_global = _promedio_ponderado(df, "Vuln_Eco_Pond", "PONDH")
+    solv_media_global = _promedio_ponderado(df, "Solvencia_Pond", "PONDH")
+
     g_act = df[df["Edicion_Cat"].astype(str) == ed_actual]
     if g_act.empty:
         g_act = df
-    pesos = pd.to_numeric(g_act["PONDH"], errors="coerce").fillna(1.0)
+    pesos = pd.to_numeric(g_act["PONDH"], errors="coerce").fillna(1.0) if "PONDH" in g_act.columns else pd.Series(1.0, index=g_act.index)
     tot = pesos.sum() if pesos.sum() > 0 else 1.0
-    estratos = g_act["Estrato_Solvencia"].astype(str)
+    estratos = g_act["Estrato_Solvencia"].astype(str) if "Estrato_Solvencia" in g_act.columns else pd.Series("", index=g_act.index)
 
     pct_media = float(pesos[estratos.str.contains("media", case=False, na=False)].sum() / tot * 100.0)
     pct_alta = float(pesos[estratos.str.contains("alta", case=False, na=False)].sum() / tot * 100.0)
@@ -237,4 +269,10 @@ def resumen_indicadores(df: pd.DataFrame) -> dict:
         "ing_fam_anterior": ing_fam_anterior,
         "ing_fam_min": ing_fam_min,
         "ed_ing_min": ed_ing_min,
+        "ing_fam_media_actual": ing_fam_media_actual,
+        "ing_fam_media_anterior": ing_fam_media_anterior,
+        "ing_fam_media_global": float(ing_fam_media_global) if pd.notna(ing_fam_media_global) else 0.0,
+        "ing_ind_media_actual": ing_ind_media_actual,
+        "vuln_media_global": float(vuln_media_global) if pd.notna(vuln_media_global) else 0.0,
+        "solv_media_global": float(solv_media_global) if pd.notna(solv_media_global) else 0.0,
     }
