@@ -39,45 +39,17 @@ st.set_page_config(
 inyectar_css()
 
 
-@st.dialog("Vista ampliada del gráfico", width="large")
-def _abrir_grafico_ampliado(titulo: str, fig_dict: dict) -> None:
-    import plotly.graph_objects as go
-
-    st.markdown(f"#### {titulo}")
-    fig_modal = go.Figure(fig_dict)
-    fig_modal.update_layout(height=620)
+def _mostrar_grafico(fig, key: str, height: int = 390) -> None:
     st.plotly_chart(
-        fig_modal,
+        fig,
+        height=height,
         use_container_width=True,
+        key=key,
         config={
             "displaylogo": False,
             "responsive": True,
-            "modeBarButtonsToAdd": ["toggleSpikelines"],
         },
     )
-
-
-def _mostrar_grafico_con_ampliar(fig, titulo: str, key: str, height: int = 390) -> None:
-    with st.container(border=True):
-        col_btn, _ = st.columns([0.28, 0.72])
-        with col_btn:
-            if st.button("⛶ Ampliar gráfico", key=f"btn_{key}", use_container_width=True):
-                st.session_state["_grafico_modal_titulo"] = titulo
-                st.session_state["_grafico_modal_dict"] = fig.to_dict() if fig is not None else {}
-                _abrir_grafico_ampliado(
-                    st.session_state["_grafico_modal_titulo"],
-                    st.session_state["_grafico_modal_dict"],
-                )
-        st.plotly_chart(
-            fig,
-            height=height,
-            use_container_width=True,
-            key=key,
-            config={
-                "displaylogo": False,
-                "responsive": True,
-            },
-        )
 
 
 def _grilla_tarjetas_cecre(tarjetas: list[tuple[str, str, str]]) -> None:
@@ -253,15 +225,15 @@ with tab_ind1:
     with st.container(border=True):
         st.markdown(
             "¿Qué mide este indicador? Resume la exposición de los hogares a tensiones económicas cotidianas a partir de tres componentes: "
-            "(1) **Insuficiencia de ingresos** (0–1 pt: 1 punto si el ingreso no alcanza y existen dificultades en capacidad de ahorro), "
-            "(2) **Privación alimentaria** (0 o 2 pts: 2 puntos ante respuesta afirmativa en cuanto a falta de alimento) y "
-            "(3) **Asistencia externa** (0–5 pts: 1 punto por cada ayuda afirmativa en planes sociales o allegados)."
+            "(1) **Ahorro** (0–1 pt: 1 punto si no les alcanza y tienen dificultades), "
+            "(2) **Hambre** (0 o 2 pts: 2 puntos ante respuesta afirmativa en cuanto a falta de alimento) y "
+            "(3) **Ayuda económica** (0–5 pts: 1 punto por cada ayuda afirmativa en planes sociales o allegados)."
         )
         _grilla_tarjetas_cecre(
             [
                 (
                     "Sin vulnerabilidad: 0 pts",
-                    "Hogares sin privación alimentaria, sin asistencia externa ni insuficiencia marcada.",
+                    "Hogares sin privación alimentaria, sin ayuda económica ni dificultad marcada de ahorro.",
                     PALETA["esmeralda"],
                 ),
                 (
@@ -271,12 +243,12 @@ with tab_ind1:
                 ),
                 (
                     "Vulnerabilidad intermedia: 3 a 5 pts",
-                    "Hogares con acumulación moderada de carencias o mayor recurrencia a asistencia.",
+                    "Hogares con acumulación moderada de carencias o mayor recurrencia a ayuda.",
                     PALETA["acero"],
                 ),
                 (
                     f"Vulnerabilidad alta: 6 a {ESCALA_VULNERABILIDAD} pts",
-                    "Hogares con mayor acumulación de privación alimentaria, asistencia o insuficiencia.",
+                    "Hogares con mayor acumulación de privación alimentaria, ayuda o dificultad económica.",
                     PALETA["azul"],
                 ),
             ]
@@ -299,72 +271,52 @@ with tab_ind1:
 
     gv1, gv2 = st.columns(2)
     with gv1:
-        _mostrar_grafico_con_ampliar(
-            grafico_evolucion_vulnerabilidad(df_tab),
-            f"Vulnerabilidad Económica Media Ponderada por Edición (0–{ESCALA_VULNERABILIDAD})",
-            key="t1_ev_vuln",
-            height=390,
-        )
+        _mostrar_grafico(grafico_evolucion_vulnerabilidad(df_tab), key="t1_ev_vuln", height=390)
     with gv2:
-        _mostrar_grafico_con_ampliar(
-            grafico_ingreso_real(df_tab),
-            "Ingreso Familiar Real: Mediana vs. Media Ponderada ($)",
-            key="t1_ing_real",
-            height=390,
-        )
+        _mostrar_grafico(grafico_ingreso_real(df_tab), key="t1_ing_real", height=390)
 
     gv2b, gv2c = st.columns(2)
     with gv2b:
-        _mostrar_grafico_con_ampliar(
-            grafico_ingreso_real_media(df_tab),
-            "Media Ponderada del Ingreso Familiar Real por Edición ($)",
-            key="t1_ing_media",
-            height=390,
-        )
+        _mostrar_grafico(grafico_ingreso_real_media(df_tab), key="t1_ing_media", height=390)
     with gv2c:
-        _mostrar_grafico_con_ampliar(
+        _mostrar_grafico(
             grafico_multiserie_dimension(df_ing_gen_media, "Media Ingreso Individual Real por Género ($)"),
-            "Media Ingreso Individual Real por Género ($)",
             key="t1_ing_gen_media",
             height=390,
         )
 
     gv3, gv4 = st.columns(2)
     with gv3:
-        _mostrar_grafico_con_ampliar(
+        _mostrar_grafico(
             grafico_barras_horizontales(
                 df_fuentes,
                 "Principales Fuentes de Ingreso del Hogar (%)",
                 PALETA["azul"],
             ),
-            "Principales Fuentes de Ingreso del Hogar (%)",
             key="t1_fuentes",
             height=390,
         )
     with gv4:
-        _mostrar_grafico_con_ampliar(
+        _mostrar_grafico(
             grafico_barras_horizontales(
                 df_ajuste,
                 "Estrategias de Ajuste o Ayuda del Hogar (%)",
                 PALETA["turquesa"],
             ),
-            "Estrategias de Ajuste o Ayuda del Hogar (%)",
             key="t1_ajuste",
             height=390,
         )
 
     gv5, gv6 = st.columns(2)
     with gv5:
-        _mostrar_grafico_con_ampliar(
+        _mostrar_grafico(
             grafico_multiserie_dimension(df_ing_gen, "Mediana Ingreso Individual Real por Género ($)"),
-            "Mediana Ingreso Individual Real por Género ($)",
             key="t1_ing_gen",
             height=390,
         )
     with gv6:
-        _mostrar_grafico_con_ampliar(
+        _mostrar_grafico(
             grafico_multiserie_dimension(df_ing_edad, "Mediana Ingreso Familiar Real por Tramo Etario ($)"),
-            "Mediana Ingreso Familiar Real por Tramo Etario ($)",
             key="t1_ing_edad",
             height=390,
         )
@@ -431,23 +383,13 @@ with tab_ind2:
 
     gs1, gs2 = st.columns(2)
     with gs1:
-        _mostrar_grafico_con_ampliar(
-            grafico_evolucion_solvencia(df_tab),
-            f"Solvencia del Hogar Media Ponderada por Edición (0–{ESCALA_SOLVENCIA})",
-            key="t2_ev_solv",
-            height=390,
-        )
+        _mostrar_grafico(grafico_evolucion_solvencia(df_tab), key="t2_ev_solv", height=390)
     with gs2:
-        _mostrar_grafico_con_ampliar(
-            grafico_apilado_estratos(df_dist),
-            "Composición de Hogares por Estrato de Solvencia (% PONDH)",
-            key="t2_estratos",
-            height=390,
-        )
+        _mostrar_grafico(grafico_apilado_estratos(df_dist), key="t2_estratos", height=390)
 
     gs3, gs4 = st.columns(2)
     with gs3:
-        _mostrar_grafico_con_ampliar(
+        _mostrar_grafico(
             grafico_por_clase(
                 df_cls,
                 "Vuln_Eco_Pond",
@@ -455,12 +397,11 @@ with tab_ind2:
                 PALETA["azul"],
                 y_max=max(2.2, float(df_cls["Vuln_Eco_Pond"].max() * 1.2)) if not df_cls.empty else 2.2,
             ),
-            f"Vulnerabilidad Media por Clase Autopercibida (0–{ESCALA_VULNERABILIDAD})",
             key="t2_cls_vuln",
             height=390,
         )
     with gs4:
-        _mostrar_grafico_con_ampliar(
+        _mostrar_grafico(
             grafico_por_clase(
                 df_cls,
                 "Solvencia_Pond",
@@ -468,14 +409,13 @@ with tab_ind2:
                 PALETA["esmeralda"],
                 y_max=max(float(ESCALA_SOLVENCIA), float(df_cls["Solvencia_Pond"].max() * 1.2)) if not df_cls.empty else float(ESCALA_SOLVENCIA),
             ),
-            f"Solvencia Media por Clase Autopercibida (0–{ESCALA_SOLVENCIA})",
             key="t2_cls_solv",
             height=390,
         )
 
     gs5, gs6 = st.columns(2)
     with gs5:
-        _mostrar_grafico_con_ampliar(
+        _mostrar_grafico(
             grafico_por_clase(
                 df_cls,
                 "Ing_Fam_Media_Pond",
@@ -483,14 +423,12 @@ with tab_ind2:
                 PALETA["turquesa"],
                 y_max=max(1.0, float(df_cls["Ing_Fam_Media_Pond"].max() * 1.2)) if not df_cls.empty else 1.0,
             ),
-            "Ingreso Familiar Medio Real por Clase Autopercibida ($)",
             key="t2_cls_ing_media",
             height=390,
         )
     with gs6:
-        _mostrar_grafico_con_ampliar(
+        _mostrar_grafico(
             grafico_multiserie_dimension(df_ing_edad_media, "Media Ingreso Familiar Real por Tramo Etario ($)"),
-            "Media Ingreso Familiar Real por Tramo Etario ($)",
             key="t2_ing_edad_media",
             height=390,
         )
@@ -593,94 +531,68 @@ with tab_inf:
                 if bloque_g == "fuentes_ajuste":
                     c1, c2 = st.columns(2)
                     with c1:
-                        _mostrar_grafico_con_ampliar(
+                        _mostrar_grafico(
                             grafico_barras_horizontales(
                                 df_fuentes,
                                 "Principales Fuentes de Ingreso del Hogar (%)",
                                 PALETA["azul"],
                             ),
-                            "Principales Fuentes de Ingreso del Hogar (%)",
                             key=f"{pref}_fuentes",
                             height=360,
                         )
                     with c2:
-                        _mostrar_grafico_con_ampliar(
+                        _mostrar_grafico(
                             grafico_barras_horizontales(
                                 df_ajuste,
                                 "Estrategias de Ajuste o Ayuda del Hogar (%)",
                                 PALETA["turquesa"],
                             ),
-                            "Estrategias de Ajuste o Ayuda del Hogar (%)",
                             key=f"{pref}_ajuste",
                             height=360,
                         )
                 elif bloque_g == "evolucion_vuln_ing":
                     c1, c2 = st.columns(2)
                     with c1:
-                        _mostrar_grafico_con_ampliar(
-                            grafico_evolucion_vulnerabilidad(df_tab),
-                            f"Vulnerabilidad Económica Media Ponderada por Edición (0–{ESCALA_VULNERABILIDAD})",
-                            key=f"{pref}_ev_vuln",
-                            height=360,
-                        )
+                        _mostrar_grafico(grafico_evolucion_vulnerabilidad(df_tab), key=f"{pref}_ev_vuln", height=360)
                     with c2:
-                        _mostrar_grafico_con_ampliar(
-                            grafico_ingreso_real(df_tab),
-                            "Ingreso Familiar Real: Mediana vs. Media Ponderada ($)",
-                            key=f"{pref}_ing_real",
-                            height=360,
-                        )
+                        _mostrar_grafico(grafico_ingreso_real(df_tab), key=f"{pref}_ing_real", height=360)
                 elif bloque_g == "evolucion_solv_estratos":
                     c1, c2 = st.columns(2)
                     with c1:
-                        _mostrar_grafico_con_ampliar(
-                            grafico_evolucion_solvencia(df_tab),
-                            f"Solvencia del Hogar Media Ponderada por Edición (0–{ESCALA_SOLVENCIA})",
-                            key=f"{pref}_ev_solv",
-                            height=360,
-                        )
+                        _mostrar_grafico(grafico_evolucion_solvencia(df_tab), key=f"{pref}_ev_solv", height=360)
                     with c2:
-                        _mostrar_grafico_con_ampliar(
-                            grafico_apilado_estratos(df_dist),
-                            "Composición de Hogares por Estrato de Solvencia (% PONDH)",
-                            key=f"{pref}_estratos",
-                            height=360,
-                        )
+                        _mostrar_grafico(grafico_apilado_estratos(df_dist), key=f"{pref}_estratos", height=360)
                 elif bloque_g == "genero_edad":
                     c1, c2 = st.columns(2)
                     with c1:
-                        _mostrar_grafico_con_ampliar(
+                        _mostrar_grafico(
                             grafico_multiserie_dimension(df_ing_gen, "Mediana Ingreso Individual Real por Género ($)"),
-                            "Mediana Ingreso Individual Real por Género ($)",
                             key=f"{pref}_ing_gen",
                             height=360,
                         )
                     with c2:
-                        _mostrar_grafico_con_ampliar(
+                        _mostrar_grafico(
                             grafico_multiserie_dimension(df_ing_edad, "Mediana Ingreso Familiar Real por Tramo Etario ($)"),
-                            "Mediana Ingreso Familiar Real por Tramo Etario ($)",
                             key=f"{pref}_ing_edad",
                             height=360,
                         )
                     c3, c4 = st.columns(2)
                     with c3:
-                        _mostrar_grafico_con_ampliar(
+                        _mostrar_grafico(
                             grafico_multiserie_dimension(df_ing_gen_media, "Media Ingreso Individual Real por Género ($)"),
-                            "Media Ingreso Individual Real por Género ($)",
                             key=f"{pref}_ing_gen_m",
                             height=360,
                         )
                     with c4:
-                        _mostrar_grafico_con_ampliar(
+                        _mostrar_grafico(
                             grafico_multiserie_dimension(df_ing_edad_media, "Media Ingreso Familiar Real por Tramo Etario ($)"),
-                            "Media Ingreso Familiar Real por Tramo Etario ($)",
                             key=f"{pref}_ing_edad_m",
                             height=360,
                         )
                 elif bloque_g == "clase_social":
                     c1, c2 = st.columns(2)
                     with c1:
-                        _mostrar_grafico_con_ampliar(
+                        _mostrar_grafico(
                             grafico_por_clase(
                                 df_cls,
                                 "Vuln_Eco_Pond",
@@ -688,12 +600,11 @@ with tab_inf:
                                 PALETA["azul"],
                                 y_max=max(2.2, float(df_cls["Vuln_Eco_Pond"].max() * 1.2)) if not df_cls.empty else 2.2,
                             ),
-                            f"Vulnerabilidad Media por Clase Autopercibida (0–{ESCALA_VULNERABILIDAD})",
                             key=f"{pref}_cls_vuln",
                             height=360,
                         )
                     with c2:
-                        _mostrar_grafico_con_ampliar(
+                        _mostrar_grafico(
                             grafico_por_clase(
                                 df_cls,
                                 "Solvencia_Pond",
@@ -701,7 +612,6 @@ with tab_inf:
                                 PALETA["esmeralda"],
                                 y_max=max(float(ESCALA_SOLVENCIA), float(df_cls["Solvencia_Pond"].max() * 1.2)) if not df_cls.empty else float(ESCALA_SOLVENCIA),
                             ),
-                            f"Solvencia Media por Clase Autopercibida (0–{ESCALA_SOLVENCIA})",
                             key=f"{pref}_cls_solv",
                             height=360,
                         )
