@@ -36,6 +36,24 @@ st.set_page_config(
 
 inyectar_css()
 
+
+def _tarjeta_cecre(titulo: str, descripcion: str, color_acento: str) -> None:
+    with st.container(border=True):
+        st.markdown(
+            f"""
+            <div style="border-left: 4px solid {color_acento}; padding-left: 10px;">
+                <div style="font-weight: 700; color: {color_acento}; font-size: 0.98rem; margin-bottom: 6px;">
+                    {titulo}
+                </div>
+                <div style="color: #1E293B; font-size: 0.90rem; line-height: 1.45;">
+                    {descripcion}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+
 st.markdown(
     f"""
     <div class="banner-cecre">
@@ -135,23 +153,35 @@ with tab_ind1:
     with st.container(border=True):
         st.markdown(
             f"**¿Qué mide este indicador?** Resume la exposición de los hogares a tensiones económicas cotidianas a partir de tres componentes: "
-            f"(1) **Insuficiencia de ingresos** (0–1 pt: 1 punto si el ingreso no alcanza y existen dificultades en capacidad de ahorro), "
-            f"(2) **Privación alimentaria** (0 o 2 pts: 2 puntos ante respuesta afirmativa en cuanto a falta de alimento) y "
-            f"(3) **Asistencia externa** (0–5 pts: 1 punto por cada ayuda afirmativa en planes sociales o allegados)."
+            f"(1) **Insuficiencia de ingresos** (0–1 pt: 1 punto si el ingreso no alcanza y existen dificultades en `s4p4_CapacidadAhorro`), "
+            f"(2) **Privación alimentaria** (0 o 2 pts: 2 puntos ante respuesta afirmativa en `s4p5_Hambre`) y "
+            f"(3) **Asistencia externa** (0–5 pts: 1 punto por cada ayuda afirmativa en planes sociales o allegados en `s4p2_*`)."
         )
-        c_b, c_m, c_a = st.columns(3)
-        c_b.info(
-            "**Nivel Bajo / Sin vulnerabilidad: 0 pts**\n\n"
-            "Hogares sin privación alimentaria, sin asistencia externa ni insuficiencia marcada."
-        )
-        c_m.warning(
-            "**Nivel Medio / Moderado: 1 a 2 pts**\n\n"
-            "Hogares con tensiones puntuales o una única señal de fragilidad económica."
-        )
-        c_a.error(
-            f"**Nivel Alto: 3 a {ESCALA_VULNERABILIDAD} pts**\n\n"
-            "Hogares con acumulación de carencias, privación alimentaria o mayor dependencia de ayuda."
-        )
+        v_c1, v_c2, v_c3, v_c4 = st.columns(4)
+        with v_c1:
+            _tarjeta_cecre(
+                "Sin vulnerabilidad: 0 pts",
+                "Hogares sin privación alimentaria, sin asistencia externa ni insuficiencia marcada.",
+                PALETA["esmeralda"],
+            )
+        with v_c2:
+            _tarjeta_cecre(
+                "Vulnerabilidad baja: 1 a 2 pts",
+                "Hogares con tensiones puntuales o señales leves de fragilidad económica.",
+                PALETA["turquesa"],
+            )
+        with v_c3:
+            _tarjeta_cecre(
+                "Vulnerabilidad intermedia: 3 a 5 pts",
+                "Hogares con acumulación moderada de carencias o mayor recurrencia a asistencia.",
+                PALETA["acero"],
+            )
+        with v_c4:
+            _tarjeta_cecre(
+                f"Vulnerabilidad alta: 6 a {ESCALA_VULNERABILIDAD} pts",
+                "Hogares con mayor acumulación de privación alimentaria, asistencia o insuficiencia.",
+                PALETA["azul"],
+            )
 
     v1, v2, v3, v4 = st.columns(4)
     with v1:
@@ -239,24 +269,30 @@ with tab_ind2:
     with st.container(border=True):
         st.markdown(
             f"**¿Qué mide este indicador?** Evalúa el respaldo material y financiero del hogar a partir de 4 bloques: "
-            f"(1) **Equipamiento y conectividad** (0–8 pts: 1 punto por cada ítem válido en cuanto a posesiones del hogar), "
-            f"(2) **Movilidad** (Posesión de Auto: 0 si no tiene, 1 si tiene 1 auto, 2 si tiene 2 autos, 3 si tiene 3 autos, excluyendo moto eléctrica, auto eléctrico y monopatín eléctrico), "
-            f"(3) **Servicio doméstico** (0 si no tiene y 1 si tiene), "
-            f"(4) **Ausencia de ajuste financiero negativo** (0–3 pts: 1 punto por cada respuesta *No* en descapitalización, refinanciamiento y endeudamiento)."
+            f"(1) **Equipamiento y conectividad** (0–8 pts: 1 punto por cada ítem válido en `s4p10_*`, excluyendo moto eléctrica, auto eléctrico y monopatín eléctrico), "
+            f"(2) **Movilidad** (`s4p11_Auto`: 0 si no tiene auto, 1 si tiene 1 auto, 2 si tiene 2 autos, 3 si tiene 3 autos), "
+            f"(3) **Servicio doméstico** (`s4p13_personalDomestico`: 0 si no tiene y 1 si tiene), "
+            f"(4) **Ausencia de ajuste financiero negativo** (0–3 pts: 1 punto por cada respuesta *No* en descapitalización, refinanciamiento y endeudamiento en `s4p3_*`)."
         )
         s_b, s_m, s_a = st.columns(3)
-        s_b.error(
-            "**Solvencia Baja: 0 a 5 pts**\n\n"
-            "Menor equipamiento/respaldo relativo y mayor exposición a ajustes financieros negativos."
-        )
-        s_m.warning(
-            "**Solvencia Media: 6 a 10 pts**\n\n"
-            "Nivel intermedio de equipamiento, conectividad o estabilidad financiera del hogar."
-        )
-        s_a.success(
-            f"**Solvencia Alta: 11 a {ESCALA_SOLVENCIA} pts**\n\n"
-            "Mayor dotación de bienes/servicios y menor recurrencia a ajustes financieros adversos."
-        )
+        with s_b:
+            _tarjeta_cecre(
+                "Solvencia baja: 0 a 5 pts",
+                "Menor equipamiento/respaldo relativo o mayor recurrencia a ajustes financieros.",
+                PALETA["acero"],
+            )
+        with s_m:
+            _tarjeta_cecre(
+                "Solvencia media: 6 a 10 pts",
+                "Nivel intermedio de equipamiento, conectividad o estabilidad financiera del hogar.",
+                PALETA["turquesa"],
+            )
+        with s_a:
+            _tarjeta_cecre(
+                f"Solvencia alta: 11 a {ESCALA_SOLVENCIA} pts",
+                "Mayor dotación de bienes/servicios y menor recurrencia a ajustes financieros.",
+                PALETA["azul"],
+            )
 
     s1, s2, s3, s4 = st.columns(4)
     with s1:
