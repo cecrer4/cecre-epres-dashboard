@@ -52,60 +52,9 @@ def _mostrar_grafico(fig, key: str, height: int = 390) -> None:
     )
 
 
-def _grilla_tarjetas_cecre(tarjetas: list[tuple[str, str, str]]) -> None:
-    cards_html = []
-    for titulo, descripcion, color_acento in tarjetas:
-        cards_html.append(
-            f"""
-            <div style="
-                flex: 1 1 215px;
-                min-width: 215px;
-                box-sizing: border-box;
-                background: #FFFFFF;
-                border: 1px solid #CBD5E1;
-                border-left: 5px solid {color_acento};
-                border-radius: 10px;
-                padding: 16px 18px;
-                min-height: 136px;
-                display: flex;
-                flex-direction: column;
-                justify-content: flex-start;
-            ">
-                <div style="
-                    font-weight: 700;
-                    color: {color_acento};
-                    font-size: 0.98rem;
-                    line-height: 1.35;
-                    margin-bottom: 9px;
-                ">
-                    {titulo}
-                </div>
-                <div style="
-                    color: #1E293B;
-                    font-size: 0.90rem;
-                    line-height: 1.55;
-                ">
-                    {descripcion}
-                </div>
-            </div>
-            """
-        )
-
-    st.markdown(
-        f"""
-        <div style="
-            display: flex;
-            flex-wrap: wrap;
-            gap: 14px;
-            margin-top: 12px;
-            margin-bottom: 8px;
-            align-items: stretch;
-        ">
-            {''.join(cards_html)}
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+def _cajita_cecre(titulo: str, descripcion: str) -> None:
+    with st.container(border=True):
+        st.markdown(f"**{titulo}**\n\n{descripcion}")
 
 
 def _calcular_ing_per_capita_actual(df_sub: pd.DataFrame, resumen_dict: dict) -> float | None:
@@ -229,30 +178,27 @@ with tab_ind1:
             "(2) **Hambre** (0 o 2 pts: 2 puntos ante respuesta afirmativa en cuanto a falta de alimento) y "
             "(3) **Ayuda económica** (0–5 pts: 1 punto por cada ayuda afirmativa en planes sociales o allegados)."
         )
-        _grilla_tarjetas_cecre(
-            [
-                (
-                    "Sin vulnerabilidad: 0 pts",
-                    "Hogares sin privación alimentaria, sin ayuda económica ni dificultad marcada de ahorro.",
-                    PALETA["esmeralda"],
-                ),
-                (
-                    "Vulnerabilidad baja: 1 a 2 pts",
-                    "Hogares con tensiones puntuales o señales leves de fragilidad económica.",
-                    PALETA["turquesa"],
-                ),
-                (
-                    "Vulnerabilidad intermedia: 3 a 5 pts",
-                    "Hogares con acumulación moderada de carencias o mayor recurrencia a ayuda.",
-                    PALETA["acero"],
-                ),
-                (
-                    f"Vulnerabilidad alta: 6 a {ESCALA_VULNERABILIDAD} pts",
-                    "Hogares con mayor acumulación de privación alimentaria, ayuda o dificultad económica.",
-                    PALETA["azul"],
-                ),
-            ]
-        )
+        v1_c, v2_c, v3_c, v4_c = st.columns(4)
+        with v1_c:
+            _cajita_cecre(
+                "Sin vulnerabilidad: 0 pts",
+                "Hogares sin privación alimentaria, sin ayuda económica ni dificultad marcada de ahorro.",
+            )
+        with v2_c:
+            _cajita_cecre(
+                "Vulnerabilidad baja: 1 a 2 pts",
+                "Hogares con tensiones puntuales o señales leves de fragilidad económica.",
+            )
+        with v3_c:
+            _cajita_cecre(
+                "Vulnerabilidad intermedia: 3 a 5 pts",
+                "Hogares con acumulación moderada de carencias o mayor recurrencia a ayuda.",
+            )
+        with v4_c:
+            _cajita_cecre(
+                f"Vulnerabilidad alta: 6 a {ESCALA_VULNERABILIDAD} pts",
+                "Hogares con mayor acumulación de privación alimentaria, ayuda o dificultad económica.",
+            )
 
     v1, v2, v3, v4, v5 = st.columns(5)
     with v1:
@@ -351,25 +297,22 @@ with tab_ind2:
             "(3) **Servicio doméstico** (0 si no tiene servicio doméstico y 1 si tiene) y "
             "(4) **Ausencia de ajuste financiero negativo** (0–3 pts: 1 punto por cada respuesta *No* en descapitalización, refinanciamiento y endeudamiento)."
         )
-        _grilla_tarjetas_cecre(
-            [
-                (
-                    "Solvencia baja: 0 a 5 pts",
-                    "Menor equipamiento o respaldo relativo y mayor recurrencia a ajustes financieros.",
-                    PALETA["acero"],
-                ),
-                (
-                    "Solvencia media: 6 a 10 pts",
-                    "Nivel intermedio de equipamiento, conectividad o estabilidad financiera del hogar.",
-                    PALETA["turquesa"],
-                ),
-                (
-                    f"Solvencia alta: 11 a {ESCALA_SOLVENCIA} pts",
-                    "Mayor dotación de bienes y servicios y menor recurrencia a ajustes financieros.",
-                    PALETA["azul"],
-                ),
-            ]
-        )
+        s_b, s_m, s_a = st.columns(3)
+        with s_b:
+            _cajita_cecre(
+                "Solvencia baja: 0 a 5 pts",
+                "Menor equipamiento o respaldo relativo y mayor recurrencia a ajustes financieros.",
+            )
+        with s_m:
+            _cajita_cecre(
+                "Solvencia media: 6 a 10 pts",
+                "Nivel intermedio de equipamiento, conectividad o estabilidad financiera del hogar.",
+            )
+        with s_a:
+            _cajita_cecre(
+                f"Solvencia alta: 11 a {ESCALA_SOLVENCIA} pts",
+                "Mayor dotación de bienes y servicios y menor recurrencia a ajustes financieros.",
+            )
 
     s1, s2, s3, s4 = st.columns(4)
     with s1:
