@@ -140,9 +140,18 @@ with tab_ind1:
             f"(3) **Asistencia externa** (0–5 pts: 1 punto por cada ayuda afirmativa en planes sociales o allegados en `s4p2_*`)."
         )
         c_b, c_m, c_a = st.columns(3)
-        c_b.info(f"**Nivel Bajo / Sin vulnerabilidad: 0 pts**\n\nHogares sin privación alimentaria, sin asistencia externa ni insuficiencia marcada.")
-        c_m.warning(f"**Nivel Medio / Moderado: 1 a 2 pts**\n\nHogares con tensiones puntuales o una única señal de fragilidad económica.")
-        c_a.error(f"**Nivel Alto: 3 a {ESCALA_VULNERABILIDAD} pts**\n\nHogares con acumulación de carencias, privación alimentaria o mayor dependencia de ayuda.")
+        c_b.info(
+            "**Nivel Bajo / Sin vulnerabilidad: 0 pts**\n\n"
+            "Hogares sin privación alimentaria, sin asistencia externa ni insuficiencia marcada."
+        )
+        c_m.warning(
+            "**Nivel Medio / Moderado: 1 a 2 pts**\n\n"
+            "Hogares con tensiones puntuales o una única señal de fragilidad económica."
+        )
+        c_a.error(
+            f"**Nivel Alto: 3 a {ESCALA_VULNERABILIDAD} pts**\n\n"
+            "Hogares con acumulación de carencias, privación alimentaria o mayor dependencia de ayuda."
+        )
 
     v1, v2, v3, v4 = st.columns(4)
     with v1:
@@ -231,13 +240,22 @@ with tab_ind2:
         st.markdown(
             f"**¿Qué mide este indicador?** Evalúa el respaldo material y financiero del hogar a partir de tres bloques: "
             f"(1) **Equipamiento, conectividad y movilidad sustentable** (0–11 pts: 1 punto por cada ítem en `s4p10_*`), "
-            f"(2) **Movilidad y servicio doméstico** (0–2 pts: 1 punto por tenencia de auto en `s4p11_Auto` y 1 por personal doméstico en `s4p13_personalDomestico`) y "
+            f"(2) **Movilidad y servicio doméstico** (evaluados por separado: en `s4p11_Auto` suma `0` puntos si no tiene auto, `1` punto si tiene 1 auto, `2` puntos si tiene 2 autos y `3` puntos si tiene 3 autos; y en `s4p13_personalDomestico` vale `0` si no tiene personal doméstico y `1` si tiene) y "
             f"(3) **Ausencia de ajuste financiero negativo** (0–3 pts: 1 punto por cada respuesta *No* en descapitalización, refinanciamiento y endeudamiento en `s4p3_*`)."
         )
         s_b, s_m, s_a = st.columns(3)
-        s_b.error(f"**Solvencia Baja: 0 a 6 pts**\n\nMenor equipamiento/respaldo relativo y mayor exposición a ajustes financieros negativos.")
-        s_m.warning(f"**Solvencia Media: 7 a 11 pts**\n\nNivel intermedio de equipamiento, conectividad o estabilidad financiera del hogar.")
-        s_a.success(f"**Solvencia Alta: 12 a {ESCALA_SOLVENCIA} pts**\n\nMayor dotación de bienes/servicios y menor recurrencia a ajustes financieros adversos.")
+        s_b.error(
+            "**Solvencia Baja: 0 a 6 pts**\n\n"
+            "Menor equipamiento/respaldo relativo y mayor exposición a ajustes financieros negativos."
+        )
+        s_m.warning(
+            "**Solvencia Media: 7 a 11 pts**\n\n"
+            "Nivel intermedio de equipamiento, conectividad o estabilidad financiera del hogar."
+        )
+        s_a.success(
+            f"**Solvencia Alta: 12 a {ESCALA_SOLVENCIA} pts**\n\n"
+            "Mayor dotación de bienes/servicios y menor recurrencia a ajustes financieros adversos."
+        )
 
     s1, s2, s3, s4 = st.columns(4)
     with s1:
