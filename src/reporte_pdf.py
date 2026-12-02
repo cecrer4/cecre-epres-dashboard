@@ -599,10 +599,10 @@ def construir_secciones_informe_completo(
             ],
             "bullets": [
                 (
-                    f"Índice de Vulnerabilidad Económica (escala 0 a {ev}): Integra (1) Insuficiencia de ingresos "
-                    f"(0–1 pt: 1 si el ingreso no alcanza y existen dificultades en capacidad de ahorro), "
-                    f"(2) Privación alimentaria (0 o 2 pts: 2 ante respuesta afirmativa en cuanto a falta de alimento) y "
-                    f"(3) Asistencia externa (0–5 pts: 1 pt por cada ayuda afirmativa en planes sociales o allegados). Tramos: Sin vulnerabilidad (0 pts), "
+                    f"Índice de Vulnerabilidad Económica (escala 0 a {ev}): Integra (1) Ahorro "
+                    f"(0–1 pt: 1 punto si no les alcanza y tienen dificultades), "
+                    f"(2) Hambre (0 o 2 pts: 2 puntos ante respuesta afirmativa en cuanto a falta de alimento) y "
+                    f"(3) Ayuda económica (0–5 pts: 1 punto por cada ayuda afirmativa en planes sociales o allegados). Tramos: Sin vulnerabilidad (0 pts), "
                     f"Vulnerabilidad baja (1–2 pts), Vulnerabilidad intermedia (3–5 pts) y Vulnerabilidad alta (6–{ev} pts)."
                 ),
                 (
