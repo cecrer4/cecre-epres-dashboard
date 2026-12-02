@@ -576,12 +576,12 @@ def construir_secciones_informe_completo(
                     f"Evolución de la vulnerabilidad económica (escala 0–{ev}): El Índice de Vulnerabilidad Económica "
                     f"alcanzó su máximo en {ed_vmax} ({v_max} puntos) y bajó de forma continua hasta {v_act} puntos en "
                     f"{ed_act}, edición en la que el {sin_v} de los hogares ponderados no presenta indicadores de "
-                    f"vulnerabilidad (puntaje 0) y solo el {v_alta} registra vulnerabilidad alta (3–{ev} puntos)."
+                    f"vulnerabilidad (puntaje 0) y solo el {v_alta} registra vulnerabilidad alta (6–{ev} puntos)."
                 ),
                 (
                     f"Recomposición de la solvencia del hogar (escala 0–{es}): El Índice de Solvencia del Hogar "
                     f"retornó en {ed_act} a {s_act} puntos (superando los {s_ant} puntos de {ed_ant}), ubicando al "
-                    f"{pct_ma} de los hogares en estratos de solvencia media ({pct_m}, 7–11 pts) o alta ({pct_a}, 12–{es} pts)."
+                    f"{pct_ma} de los hogares en estratos de solvencia media ({pct_m}, 6–10 pts) o alta ({pct_a}, 11–{es} pts)."
                 ),
             ],
             "bullets": [],
@@ -604,16 +604,16 @@ def construir_secciones_informe_completo(
                     f"(0–1 pt: 1 si el ingreso no alcanza y tienen dificultades en s4p4_CapacidadAhorro), "
                     f"(2) Privación alimentaria (0 o 2 pts: 2 ante respuesta afirmativa en s4p5_Hambre) y "
                     f"(3) Asistencia externa (0–5 pts: 1 pt por cada ayuda afirmativa en planes nacionales, provinciales, "
-                    f"municipales, otros planes o ayuda de allegados en s4p2_*). Tramos: Bajo / Sin vulnerabilidad (0 pts), "
-                    f"Medio / Moderado (1–2 pts) y Alto (3–{ev} pts)."
+                    f"municipales, otros planes o ayuda de allegados en s4p2_*). Tramos: Sin vulnerabilidad (0 pts), "
+                    f"Vulnerabilidad baja (1–2 pts), Vulnerabilidad intermedia (3–5 pts) y Vulnerabilidad alta (6–{ev} pts)."
                 ),
                 (
-                    f"Índice de Solvencia del Hogar (escala 0 a {es}): Integra (1) Equipamiento, conectividad y "
-                    f"movilidad sustentable (0–11 pts: 1 pt por cada bien/servicio en s4p10_*), (2) Movilidad y servicio "
-                    f"doméstico (0–2 pts: 1 por tenencia de auto en s4p11_Auto y 1 por personal doméstico en "
-                    f"s4p13_personalDomestico) y (3) Ausencia de ajuste financiero negativo (0–3 pts: 1 pt por cada "
-                    f"respuesta 'No' en descapitalización, refinanciamiento y endeudamiento en s4p3_*). Tramos: Bajo (0–6 pts), "
-                    f"Medio (7–11 pts) y Alto (12–{es} pts)."
+                    f"Índice de Solvencia del Hogar (escala 0 a {es}): Integra cuatro bloques: "
+                    f"(1) Equipamiento y conectividad (0–8 pts: 1 pt por cada ítem válido en s4p10_*, excluyendo moto eléctrica, "
+                    f"auto eléctrico y monopatín eléctrico), (2) Movilidad (s4p11_Auto: 0 si no tiene auto, 1 si tiene 1 auto, "
+                    f"2 si tiene 2 autos, 3 si tiene 3 autos), (3) Servicio doméstico (s4p13_personalDomestico: 0 si no tiene y 1 si tiene) y "
+                    f"(4) Ausencia de ajuste financiero negativo (0–3 pts: 1 pt por cada respuesta 'No' en descapitalización, "
+                    f"refinanciamiento y endeudamiento en s4p3_*). Tramos: Solvencia baja (0–5 pts), Solvencia media (6–10 pts) y Solvencia alta (11–{es} pts)."
                 ),
             ],
             "tabla": None,
@@ -907,7 +907,7 @@ def generar_pdf_a4(
                         "Solvencia_Pond",
                         f"Solvencia Media por Clase Autopercibida (0–{es})",
                         PALETA["esmeralda"],
-                        y_max=float(es + 1),
+                        y_max=max(float(es), float(df_cls["Solvencia_Pond"].max() * 1.2)),
                     ),
                 )
                 if "Ing_Fam_Media_Pond" in df_cls.columns:
