@@ -239,6 +239,30 @@ def deflactar_ingresos_constantes(
     )
 
 
+def _calcular_ingreso_per_capita_real(df: pd.DataFrame) -> pd.Series:
+    """Calcula el ingreso per cápita real del hogar si existe variable de integrantes/miembros."""
+    candidatas = [
+        "CantMiembrosHogar",
+        "Cant_Miembros_Hogar",
+        "MiembrosHogar",
+        "Miembros_Hogar",
+        "TotalMiembros",
+        "Total_Miembros",
+        "IntegrantesHogar",
+        "Integrantes_Hogar",
+        "TamanoHogar",
+        "Tamano_Hogar",
+        "CantPersonasHogar",
+        "PersonasHogar",
+    ]
+    for col in candidatas:
+        if col in df.columns:
+            miembros = pd.to_numeric(df[col], errors="coerce")
+            valido = miembros.where(miembros > 0, np.nan)
+            return df["Ing_Fam_Real"] / valido
+    return pd.Series(np.nan, index=df.index, dtype=float)
+
+
 def procesar_base_epres(
     df_raw: pd.DataFrame,
     df_ipc: pd.DataFrame | None = None,
@@ -277,6 +301,7 @@ def procesar_base_epres(
         else np.nan
     )
     df, meta_ipc = deflactar_ingresos_constantes(df, df_ipc, region_ipc=region_ipc)
+    df["Ing_Fam_Per_Capita_Real"] = _calcular_ingreso_per_capita_real(df)
 
     if "Ind_Vulnerabilidad_Eco" in df.columns:
         df["Vuln_Eco_Pond"] = (
