@@ -55,6 +55,27 @@ def _es_negativo(serie: pd.Series) -> pd.Series:
     )
 
 
+def _puntos_autos(serie: pd.Series, max_autos: int = 3) -> pd.Series:
+    """Devuelve 0, 1, 2 o 3 puntos según la cantidad de autos declarada en s4p11_Auto."""
+    num = pd.to_numeric(serie, errors="coerce")
+
+    def _extraer_si_na(val):
+        if val is None or pd.isna(val):
+            return 0.0
+        txt = str(val).strip().lower()
+        if not txt or txt in {"no", "n", "ninguno", "sin auto", "0", "nc", "ns/nc", "nan", "none"}:
+            return 0.0
+        if txt in {"si", "sí", "s", "true", "yes"}:
+            return 1.0
+        m = re.search(r"\d+", txt)
+        if m:
+            return float(m.group(0))
+        return 0.0
+
+    valores = num.where(num.notna(), serie.map(_extraer_si_na)).fillna(0.0)
+    return pd.to_numeric(valores, errors="coerce").fillna(0.0).clip(0.0, float(max_autos))
+
+
 def imputar_tramo_ingreso(serie: pd.Series) -> pd.Series:
     def _parsear(val) -> float:
         if val is None or pd.isna(val):
@@ -288,7 +309,7 @@ def procesar_base_epres(
             else 0.0
         )
         auto = (
-            _es_afirmativo(df["s4p11_Auto"]).astype(float)
+            _puntos_autos(df["s4p11_Auto"], max_autos=3)
             if "s4p11_Auto" in df.columns
             else 0.0
         )
@@ -315,9 +336,11 @@ def procesar_base_epres(
             0, ESCALA_SOLVENCIA
         )
 
+    limite_sup = max(float(ESCALA_SOLVENCIA) + 1.0, float(df["Solvencia_Pond"].max()) + 1.0)
+    bins_solv = [-0.1, 6.5, 11.5, limite_sup]
     df["Estrato_Solvencia"] = pd.cut(
         df["Solvencia_Pond"],
-        bins=[-0.1, 6.5, 11.5, float(ESCALA_SOLVENCIA) + 1],
+        bins=bins_solv,
         labels=[
             "Solvencia baja (0–6)",
             "Solvencia media (7–11)",
