@@ -18,6 +18,7 @@ from src.graficos import (
     grafico_evolucion_solvencia,
     grafico_evolucion_vulnerabilidad,
     grafico_ingreso_real,
+    grafico_ingreso_real_media,
     grafico_multiserie_dimension,
     grafico_por_clase,
 )
@@ -128,7 +129,6 @@ def _resolver_color_traza(traza, fallback_idx: int = 0, total_trazas: int = 1):
     paleta_def = _paleta_extendida()
     default_col = paleta_def[fallback_idx % len(paleta_def)]
 
-    # Si hay muchas series (ej. 17 tramos etarios), priorizar colores bien diferenciados
     if total_trazas > 6:
         return default_col
 
@@ -168,7 +168,7 @@ def _fmt_etiqueta_mpl(val: float, es_porcentaje: bool = False, es_moneda: bool =
 
 
 def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
-    """Renderizado ejecutivo en matplotlib con leyenda inferior y etiquetas de datos en barras."""
+    """Renderizado en matplotlib con leyenda inferior, etiquetas de datos en barras y formato limpio."""
     if fig is None or not getattr(fig, "data", None):
         return None
 
@@ -180,7 +180,6 @@ def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
     show_legend_layout = getattr(getattr(fig, "layout", None), "showlegend", True)
     n_series = len(fig.data)
 
-    # Contar series que realmente muestran leyenda
     nombres_leyenda = [
         str(getattr(t, "name", "") or "").strip()
         for t in fig.data
@@ -331,7 +330,7 @@ def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
                 max_y_val = max(max_y_val, max(fin))
             modo = str(getattr(traza, "mode", "lines+markers") or "")
             marker = "o" if "markers" in modo else None
-            linestyle = "-" if "lines" in modo else ""
+            linestyle = "--" if "dash" in str(getattr(getattr(traza, "line", None), "dash", "") or "") else ("-" if "lines" in modo else "")
             ax.plot(
                 x_cats,
                 y_vals,
@@ -354,7 +353,11 @@ def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
 
     if es_moneda:
         ax.yaxis.set_major_formatter(
-            FuncFormatter(lambda v, _: f"${v / 1_000_000:,.1f}M".replace(".", ",") if abs(v) >= 1_000_000 else f"${v:,.0f}".replace(",", "."))
+            FuncFormatter(
+                lambda v, _: f"${v / 1_000_000:,.1f}M".replace(".", ",")
+                if abs(v) >= 1_000_000
+                else f"${v:,.0f}".replace(",", ".")
+            )
         )
     elif es_pct_titulo or barmode == "stack":
         if tiene_barras_h:
@@ -473,6 +476,8 @@ def construir_secciones_informe_completo(
     ing_min = fmt_num(ing_min_val, dec=0, prefix="$")
     ed_min = resumen.get("ed_ing_min", "B-24")
     ing_act = fmt_num(ing_act_val, dec=0, prefix="$")
+    ing_media_act = fmt_num(resumen.get("ing_fam_media_actual", 0.0), dec=0, prefix="$")
+    ing_media_glob = fmt_num(resumen.get("ing_fam_media_global", 0.0), dec=0, prefix="$")
 
     v_max = fmt_num(resumen.get("vuln_max", 1.31), dec=2)
     ed_vmax = resumen.get("ed_vuln_max", "B-24")
@@ -524,18 +529,18 @@ def construir_secciones_informe_completo(
             brecha = ((ing_m / ing_v) - 1.0) * 100.0 if ing_v > 0 else 0.0
             txt_genero = (
                 f"La desagregación sociodemográfica muestra que la mediana ponderada del ingreso familiar real "
-                f"se ubica en {fmt_num(m['Ing_Fam_Med_Pond'], 0, prefix='$')} en hogares con respondente mujer "
-                f"(N={int(m['Casos_N'])}) frente a {fmt_num(v['Ing_Fam_Med_Pond'], 0, prefix='$')} en hogares con "
-                f"respondente varón (N={int(v['Casos_N'])}). En el ingreso individual real la mediana femenina "
-                f"({fmt_num(ing_m, 0, prefix='$')}) se ubica un {fmt_pct(abs(brecha), 1)} por debajo de la masculina "
-                f"({fmt_num(ing_v, 0, prefix='$')}), con una vulnerabilidad de {fmt_num(m['Vuln_Eco_Pond'], 2)} "
+                f"se ubica en {fmt_num(m['Ing_Fam_Med_Pond'], 0, prefix='$')} (media: {fmt_num(m.get('Ing_Fam_Media_Pond', m['Ing_Fam_Med_Pond']), 0, prefix='$')}) "
+                f"en hogares con respondente mujer (N={int(m['Casos_N'])}) frente a {fmt_num(v['Ing_Fam_Med_Pond'], 0, prefix='$')} "
+                f"(media: {fmt_num(v.get('Ing_Fam_Media_Pond', v['Ing_Fam_Med_Pond']), 0, prefix='$')}) en hogares con respondente varón (N={int(v['Casos_N'])}). "
+                f"En el ingreso individual real la mediana femenina ({fmt_num(ing_m, 0, prefix='$')}) se ubica un {fmt_pct(abs(brecha), 1)} "
+                f"por debajo de la masculina ({fmt_num(ing_v, 0, prefix='$')}), con una vulnerabilidad media de {fmt_num(m['Vuln_Eco_Pond'], 2)} "
                 f"en mujeres frente a {fmt_num(v['Vuln_Eco_Pond'], 2)} en varones."
             )
 
     txt_edad = (
-        "Por grupos de edad, los tramos activos centrales (30 a 59 años) concentran las mayores medianas de ingreso "
+        "Por grupos de edad, los tramos activos centrales (30 a 59 años) concentran las mayores medias y medianas de ingreso "
         "familiar e individual real y mayor respaldo patrimonial, con bajos niveles de vulnerabilidad. En contraste, "
-        "los jóvenes de 15 a 24 años y los adultos mayores de 75 años o más presentan menores ingresos medianos reales "
+        "los jóvenes de 15 a 24 años y los adultos mayores de 75 años o más presentan menores ingresos reales "
         "y mayor exposición económica relativa."
     )
 
@@ -545,8 +550,9 @@ def construir_secciones_informe_completo(
             bullets_clase.append(
                 f"Clase {r['Clase']} (N={int(r['Casos_N'])}): Vulnerabilidad media de "
                 f"{fmt_num(r['Vuln_Eco_Pond'], 2)} puntos, solvencia media de "
-                f"{fmt_num(r['Solvencia_Pond'], 2)} puntos y mediana de ingreso familiar real de "
-                f"{fmt_num(r['Ing_Fam_Med_Pond'], 0, prefix='$')}."
+                f"{fmt_num(r['Solvencia_Pond'], 2)} puntos, mediana de ingreso familiar real de "
+                f"{fmt_num(r['Ing_Fam_Med_Pond'], 0, prefix='$')} y media de "
+                f"{fmt_num(r.get('Ing_Fam_Media_Pond', r['Ing_Fam_Med_Pond']), 0, prefix='$')}."
             )
 
     return [
@@ -563,7 +569,8 @@ def construir_secciones_informe_completo(
                 (
                     f"Trayectoria del ingreso familiar real: Medida en {nota_monetaria}, la mediana ponderada del ingreso "
                     f"familiar descendió de {ing_ant} en {ed_ant} a un piso de {ing_min} en {ed_min} ({fmt_pct(var_min_ant, 1)}), "
-                    f"inició una recuperación sostenida (+{fmt_pct(var_act_min, 1)} frente a {ed_min}) y cerró en {ing_act} en {ed_act}."
+                    f"inició una recuperación sostenida (+{fmt_pct(var_act_min, 1)} frente a {ed_min}) y cerró en {ing_act} en {ed_act} "
+                    f"(media ponderada en {ed_act}: {ing_media_act}; media acumulada: {ing_media_glob})."
                 ),
                 (
                     f"Evolución de la vulnerabilidad económica (escala 0–{ev}): El Índice de Vulnerabilidad Económica "
@@ -597,16 +604,16 @@ def construir_secciones_informe_completo(
                     f"(0–1 pt: 1 si el ingreso no alcanza y tienen dificultades en s4p4_CapacidadAhorro), "
                     f"(2) Privación alimentaria (0 o 2 pts: 2 ante respuesta afirmativa en s4p5_Hambre) y "
                     f"(3) Asistencia externa (0–5 pts: 1 pt por cada ayuda afirmativa en planes nacionales, provinciales, "
-                    f"municipales, otros planes o ayuda de allegados en s4p2_*). Tramos: Sin vulnerabilidad (0 pts), "
-                    f"Moderada (1–2 pts) y Alta (3–{ev} pts)."
+                    f"municipales, otros planes o ayuda de allegados en s4p2_*). Tramos: Bajo / Sin vulnerabilidad (0 pts), "
+                    f"Medio / Moderado (1–2 pts) y Alto (3–{ev} pts)."
                 ),
                 (
                     f"Índice de Solvencia del Hogar (escala 0 a {es}): Integra (1) Equipamiento, conectividad y "
                     f"movilidad sustentable (0–11 pts: 1 pt por cada bien/servicio en s4p10_*), (2) Movilidad y servicio "
                     f"doméstico (0–2 pts: 1 por tenencia de auto en s4p11_Auto y 1 por personal doméstico en "
                     f"s4p13_personalDomestico) y (3) Ausencia de ajuste financiero negativo (0–3 pts: 1 pt por cada "
-                    f"respuesta 'No' en descapitalización, refinanciamiento y endeudamiento en s4p3_*). Tramos: Baja (0–6 pts), "
-                    f"Media (7–11 pts) y Alta (12–{es} pts)."
+                    f"respuesta 'No' en descapitalización, refinanciamiento y endeudamiento en s4p3_*). Tramos: Bajo (0–6 pts), "
+                    f"Medio (7–11 pts) y Alto (12–{es} pts)."
                 ),
             ],
             "tabla": None,
@@ -626,7 +633,8 @@ def construir_secciones_informe_completo(
                     "La evolución conjunta de los índices sintéticos y del poder adquisitivo familiar real permite "
                     "distinguir un choque inicial entre A-24 y B-24, seguido por una fase de estabilización y mejora "
                     "relativa hacia B-26, donde la solvencia alcanza su máximo de la serie y la vulnerabilidad desciende "
-                    "de forma sostenida."
+                    "de forma sostenida. Se reportan tanto la mediana como la media ponderada para captar la asimetría "
+                    "de la distribución de ingresos."
                 )
             ],
             "bullets": [],
@@ -669,6 +677,8 @@ def generar_pdf_a4(
     df_dist: pd.DataFrame | None = None,
     df_ing_gen: pd.DataFrame | None = None,
     df_ing_edad: pd.DataFrame | None = None,
+    df_ing_gen_media: pd.DataFrame | None = None,
+    df_ing_edad_media: pd.DataFrame | None = None,
 ) -> bytes:
     ev = resumen.get("escala_vuln", ESCALA_VULNERABILIDAD)
     es = resumen.get("escala_solv", ESCALA_SOLVENCIA)
@@ -738,16 +748,16 @@ def generar_pdf_a4(
             if pdf.get_y() + alto_tabla > 280:
                 pdf.add_page()
             pdf.ln(1)
-            pdf.set_font("Helvetica", "B", 8.2)
+            pdf.set_font("Helvetica", "B", 7.8)
             pdf.set_fill_color(0, 151, 178)
             pdf.set_text_color(255, 255, 255)
-            anchos = [18, 16, 26, 26, 26, 24, 46]
-            headers = ["Edic.", "N", f"Vuln.(0-{ev})", "Sin Vuln.", "Vuln. Alta", f"Solv.(0-{es})", "Med. Ing. Real"]
+            anchos = [15, 13, 21, 20, 20, 20, 36, 37]
+            headers = ["Edic.", "N", f"Vuln.(0-{ev})", "Sin Vuln.", "Vuln. Alta", f"Solv.(0-{es})", "Med. Ing. Real", "Media Ing. Real"]
             for w, h in zip(anchos, headers):
                 pdf.cell(w, 7, _a_latin1(h), border=1, align="C", fill=True)
             pdf.ln()
 
-            pdf.set_font("Helvetica", "", 8.2)
+            pdf.set_font("Helvetica", "", 7.8)
             pdf.set_text_color(15, 23, 42)
             for _, fila in df_tab.iterrows():
                 vals = [
@@ -758,6 +768,7 @@ def generar_pdf_a4(
                     fmt_pct(fila.get("Vuln_Alta_Pct"), 1),
                     fmt_num(fila.get("Solvencia_Pond"), 2),
                     fmt_num(fila.get("Ing_Fam_Med_Pond"), 0, prefix="$"),
+                    fmt_num(fila.get("Ing_Fam_Media_Pond"), 0, prefix="$"),
                 ]
                 for idx_v, (w, v) in enumerate(zip(anchos, vals)):
                     pdf.cell(w, 6.5, _a_latin1(v), border=1, align="C" if idx_v == 0 else "R")
@@ -769,16 +780,16 @@ def generar_pdf_a4(
             if pdf.get_y() + alto_tabla > 280:
                 pdf.add_page()
             pdf.ln(1)
-            pdf.set_font("Helvetica", "B", 8.2)
+            pdf.set_font("Helvetica", "B", 7.8)
             pdf.set_fill_color(1, 165, 135)
             pdf.set_text_color(255, 255, 255)
-            anchos = [28, 18, 28, 28, 40, 40]
-            headers = ["Genero", "N", f"Vuln.(0-{ev})", f"Solv.(0-{es})", "Med. Ing. Fam.", "Med. Ing. Ind."]
+            anchos = [22, 14, 21, 21, 36, 37, 36]
+            headers = ["Genero", "N", f"Vuln.(0-{ev})", f"Solv.(0-{es})", "Med. Ing. Fam.", "Media Ing. Fam.", "Med. Ing. Ind."]
             for w, h in zip(anchos, headers):
                 pdf.cell(w, 7, _a_latin1(h), border=1, align="C", fill=True)
             pdf.ln()
 
-            pdf.set_font("Helvetica", "", 8.2)
+            pdf.set_font("Helvetica", "", 7.8)
             pdf.set_text_color(15, 23, 42)
             for _, fila in df_gen.iterrows():
                 vals = [
@@ -787,6 +798,7 @@ def generar_pdf_a4(
                     fmt_num(fila.get("Vuln_Eco_Pond"), 2),
                     fmt_num(fila.get("Solvencia_Pond"), 2),
                     fmt_num(fila.get("Ing_Fam_Med_Pond"), 0, prefix="$"),
+                    fmt_num(fila.get("Ing_Fam_Media_Pond"), 0, prefix="$"),
                     fmt_num(fila.get("Ing_Ind_Med_Pond"), 0, prefix="$"),
                 ]
                 for idx_v, (w, v) in enumerate(zip(anchos, vals)):
@@ -799,16 +811,16 @@ def generar_pdf_a4(
             if pdf.get_y() + alto_tabla > 280:
                 pdf.add_page()
             pdf.ln(1)
-            pdf.set_font("Helvetica", "B", 8.2)
+            pdf.set_font("Helvetica", "B", 8.0)
             pdf.set_fill_color(25, 80, 163)
             pdf.set_text_color(255, 255, 255)
-            anchos = [38, 20, 34, 34, 56]
-            headers = ["Clase Autopercibida", "N", f"Vuln.(0-{ev})", f"Solv.(0-{es})", "Med. Ing. Real"]
+            anchos = [32, 16, 26, 26, 41, 41]
+            headers = ["Clase Autopercibida", "N", f"Vuln.(0-{ev})", f"Solv.(0-{es})", "Med. Ing. Real", "Media Ing. Real"]
             for w, h in zip(anchos, headers):
                 pdf.cell(w, 7, _a_latin1(h), border=1, align="C", fill=True)
             pdf.ln()
 
-            pdf.set_font("Helvetica", "", 8.2)
+            pdf.set_font("Helvetica", "", 8.0)
             pdf.set_text_color(15, 23, 42)
             for _, fila in df_cls.iterrows():
                 vals = [
@@ -817,6 +829,7 @@ def generar_pdf_a4(
                     fmt_num(fila.get("Vuln_Eco_Pond"), 2),
                     fmt_num(fila.get("Solvencia_Pond"), 2),
                     fmt_num(fila.get("Ing_Fam_Med_Pond"), 0, prefix="$"),
+                    fmt_num(fila.get("Ing_Fam_Media_Pond"), 0, prefix="$"),
                 ]
                 for idx_v, (w, v) in enumerate(zip(anchos, vals)):
                     pdf.cell(w, 6.5, _a_latin1(v), border=1, align="L" if idx_v == 0 else "R")
@@ -847,6 +860,7 @@ def generar_pdf_a4(
             elif bloque_g == "evolucion_vuln_ing" and df_tab is not None and not df_tab.empty:
                 _insertar_grafico_pdf(pdf, grafico_evolucion_vulnerabilidad(df_tab))
                 _insertar_grafico_pdf(pdf, grafico_ingreso_real(df_tab))
+                _insertar_grafico_pdf(pdf, grafico_ingreso_real_media(df_tab))
 
             elif bloque_g == "evolucion_solv_estratos" and df_tab is not None and not df_tab.empty:
                 _insertar_grafico_pdf(pdf, grafico_evolucion_solvencia(df_tab))
@@ -857,12 +871,22 @@ def generar_pdf_a4(
                 if df_ing_gen is not None and not df_ing_gen.empty:
                     _insertar_grafico_pdf(
                         pdf,
-                        grafico_multiserie_dimension(df_ing_gen, "Ingreso Individual Real por Género ($)"),
+                        grafico_multiserie_dimension(df_ing_gen, "Mediana Ingreso Individual Real por Género ($)"),
+                    )
+                if df_ing_gen_media is not None and not df_ing_gen_media.empty:
+                    _insertar_grafico_pdf(
+                        pdf,
+                        grafico_multiserie_dimension(df_ing_gen_media, "Media Ingreso Individual Real por Género ($)"),
                     )
                 if df_ing_edad is not None and not df_ing_edad.empty:
                     _insertar_grafico_pdf(
                         pdf,
-                        grafico_multiserie_dimension(df_ing_edad, "Ingreso Familiar Real por Tramo Etario ($)"),
+                        grafico_multiserie_dimension(df_ing_edad, "Mediana Ingreso Familiar Real por Tramo Etario ($)"),
+                    )
+                if df_ing_edad_media is not None and not df_ing_edad_media.empty:
+                    _insertar_grafico_pdf(
+                        pdf,
+                        grafico_multiserie_dimension(df_ing_edad_media, "Media Ingreso Familiar Real por Tramo Etario ($)"),
                     )
 
             elif bloque_g == "clase_social" and df_cls is not None and not df_cls.empty:
@@ -871,7 +895,7 @@ def generar_pdf_a4(
                     grafico_por_clase(
                         df_cls,
                         "Vuln_Eco_Pond",
-                        f"Vulnerabilidad Económica por Clase Autopercibida (0–{ev})",
+                        f"Vulnerabilidad Media por Clase Autopercibida (0–{ev})",
                         PALETA["azul"],
                         y_max=max(2.2, float(df_cls["Vuln_Eco_Pond"].max() * 1.2)),
                     ),
@@ -881,11 +905,22 @@ def generar_pdf_a4(
                     grafico_por_clase(
                         df_cls,
                         "Solvencia_Pond",
-                        f"Solvencia del Hogar por Clase Autopercibida (0–{es})",
+                        f"Solvencia Media por Clase Autopercibida (0–{es})",
                         PALETA["esmeralda"],
                         y_max=float(es + 1),
                     ),
                 )
+                if "Ing_Fam_Media_Pond" in df_cls.columns:
+                    _insertar_grafico_pdf(
+                        pdf,
+                        grafico_por_clase(
+                            df_cls,
+                            "Ing_Fam_Media_Pond",
+                            "Ingreso Familiar Medio Real por Clase Autopercibida ($)",
+                            PALETA["turquesa"],
+                            y_max=max(1.0, float(df_cls["Ing_Fam_Media_Pond"].max() * 1.2)),
+                        ),
+                    )
 
         pdf.ln(2)
 
