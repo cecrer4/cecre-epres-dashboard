@@ -168,7 +168,6 @@ def _fmt_etiqueta_mpl(val: float, es_porcentaje: bool = False, es_moneda: bool =
 
 
 def _grafico_a_png_matplotlib(fig) -> io.BytesIO | None:
-    """Renderizado en matplotlib con leyenda inferior, etiquetas de datos en barras y formato limpio."""
     if fig is None or not getattr(fig, "data", None):
         return None
 
@@ -594,26 +593,25 @@ def construir_secciones_informe_completo(
                 (
                     f"Universo muestral, ponderación y deflación: La base consolidada reúne {n_tot} registros distribuidos "
                     f"de manera equilibrada entre las seis ediciones{detalle_ed}. Todas las estimaciones de hogar utilizan "
-                    f"el ponderador PONDH, mientras que las individuales emplean PONDPGE. Los ingresos nominales imputados "
-                    f"por punto medio de tramo (s4p14_IngresoFamiliar y s4p15_IngresoIndividual) se expresan en {nota_monetaria}."
+                    f"el ponderador de hogar, mientras que las individuales emplean el ponderador poblacional. Los ingresos "
+                    f"nominales imputados por punto medio de tramo (ingreso familiar e ingreso individual) se expresan en {nota_monetaria}."
                 ),
             ],
             "bullets": [
                 (
                     f"Índice de Vulnerabilidad Económica (escala 0 a {ev}): Integra (1) Insuficiencia de ingresos "
-                    f"(0–1 pt: 1 si el ingreso no alcanza y tienen dificultades en s4p4_CapacidadAhorro), "
-                    f"(2) Privación alimentaria (0 o 2 pts: 2 ante respuesta afirmativa en s4p5_Hambre) y "
-                    f"(3) Asistencia externa (0–5 pts: 1 pt por cada ayuda afirmativa en planes nacionales, provinciales, "
-                    f"municipales, otros planes o ayuda de allegados en s4p2_*). Tramos: Sin vulnerabilidad (0 pts), "
+                    f"(0–1 pt: 1 si el ingreso no alcanza y existen dificultades en capacidad de ahorro), "
+                    f"(2) Privación alimentaria (0 o 2 pts: 2 ante respuesta afirmativa en cuanto a falta de alimento) y "
+                    f"(3) Asistencia externa (0–5 pts: 1 pt por cada ayuda afirmativa en planes sociales o allegados). Tramos: Sin vulnerabilidad (0 pts), "
                     f"Vulnerabilidad baja (1–2 pts), Vulnerabilidad intermedia (3–5 pts) y Vulnerabilidad alta (6–{ev} pts)."
                 ),
                 (
                     f"Índice de Solvencia del Hogar (escala 0 a {es}): Integra cuatro bloques: "
-                    f"(1) Equipamiento y conectividad (0–8 pts: 1 pt por cada ítem válido en s4p10_*, excluyendo moto eléctrica, "
-                    f"auto eléctrico y monopatín eléctrico), (2) Movilidad (s4p11_Auto: 0 si no tiene auto, 1 si tiene 1 auto, "
-                    f"2 si tiene 2 autos, 3 si tiene 3 autos), (3) Servicio doméstico (s4p13_personalDomestico: 0 si no tiene y 1 si tiene) y "
+                    f"(1) Equipamiento y conectividad (0–8 pts: 1 pt por cada ítem válido en equipamiento y conectividad del hogar, "
+                    f"excluyendo moto eléctrica, auto eléctrico y monopatín eléctrico), (2) Movilidad (0 si no tiene auto, 1 si tiene 1 auto, "
+                    f"2 si tiene 2 autos, 3 si tiene 3 autos o más), (3) Servicio doméstico (0 si no tiene servicio doméstico y 1 si tiene) y "
                     f"(4) Ausencia de ajuste financiero negativo (0–3 pts: 1 pt por cada respuesta 'No' en descapitalización, "
-                    f"refinanciamiento y endeudamiento en s4p3_*). Tramos: Solvencia baja (0–5 pts), Solvencia media (6–10 pts) y Solvencia alta (11–{es} pts)."
+                    f"refinanciamiento y endeudamiento). Tramos: Solvencia baja (0–5 pts), Solvencia media (6–10 pts) y Solvencia alta (11–{es} pts)."
                 ),
             ],
             "tabla": None,
@@ -652,7 +650,7 @@ def construir_secciones_informe_completo(
             "titulo": "6. Validación Externa por Clase Social Autopercibida",
             "parrafos": [
                 (
-                    "Al cruzar los indicadores sintéticos con la autopercepción de clase social (s4p8_Clase), se "
+                    "Al cruzar los indicadores sintéticos con la autopercepción de clase social, se "
                     "confirma una gradiente monotónica estricta en todos los estratos con tamaño muestral "
                     "representativo (excluyendo la categoría 'Alta' por baja precisión muestral, N=6), validando "
                     "la capacidad discriminante de ambos índices:"
