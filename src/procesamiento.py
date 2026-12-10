@@ -242,6 +242,7 @@ def deflactar_ingresos_constantes(
 def _calcular_ingreso_per_capita_real(df: pd.DataFrame) -> pd.Series:
     """Calcula el ingreso per cápita real del hogar si existe variable de integrantes/miembros."""
     candidatas = [
+        "s1p1_Habitantes",  # EPRES: cantidad de personas que viven en el hogar
         "CantMiembrosHogar",
         "Cant_Miembros_Hogar",
         "MiembrosHogar",
@@ -257,7 +258,10 @@ def _calcular_ingreso_per_capita_real(df: pd.DataFrame) -> pd.Series:
     ]
     for col in candidatas:
         if col in df.columns:
-            miembros = pd.to_numeric(df[col], errors="coerce")
+            # Acepta números o textos como "11 o más" (se toma el número inicial como cota inferior).
+            miembros = pd.to_numeric(
+                df[col].astype(str).str.extract(r"(\d+)", expand=False), errors="coerce"
+            )
             valido = miembros.where(miembros > 0, np.nan)
             return df["Ing_Fam_Real"] / valido
     return pd.Series(np.nan, index=df.index, dtype=float)
