@@ -218,6 +218,15 @@ div[data-testid="stMetricLabel"] p {
 div[data-testid="stMetricValue"] {
     color: __AZUL__; font-weight: 800; font-size: 1.72rem;
 }
+/* Que los títulos y valores de las tarjetas no se corten con "…" en pantallas angostas */
+[data-testid="stMetricLabel"], [data-testid="stMetricLabel"] * {
+    white-space: normal !important; overflow: visible !important; text-overflow: clip !important;
+    line-height: 1.25 !important;
+}
+div[data-testid="stMetricValue"], div[data-testid="stMetricValue"] * {
+    white-space: nowrap !important; overflow: visible !important; text-overflow: clip !important;
+    font-size: clamp(1.15rem, 1.6vw, 1.72rem) !important;
+}
 
 div[data-baseweb="tab-list"] {
     gap: 0.5rem;
