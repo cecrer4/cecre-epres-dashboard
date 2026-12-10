@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Informe EPRES {{ d.ed_act }} · CeCRE</title>
+<style>
+{% if fuente_b64 %}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url(data:font/ttf;base64,{{ fuente_b64 }}) format("truetype");
+  font-weight: 200 800;
+}
+{% endif %}
+{{ css | safe }}
+</style>
+{% if plotlyjs %}<script>{{ plotlyjs | safe }}</script>{% endif %}
+</head>
+<body>
+{% if marca_agua %}<div class="marca-agua">{{ marca_agua }}</div>{% endif %}
+
+<!-- ============================ PORTADA ============================ -->
+<section class="portada">
+  <div class="banner-cecre">
+    <div class="institucion">Centro Coordinador Regional de Estadística · CeCRE</div>
+    <h1>Monitor Socioeconómico EPRES</h1>
+    <p class="subtitulo">Informe técnico de la edición {{ d.ed_act }}{% if campo_act %} · relevamiento de {{ campo_act }}{% endif %}{% if titulo_extra %} · {{ titulo_extra }}{% endif %}</p>
+    <div>
+      <span class="chip">✦ {{ d.ediciones | length }} ediciones ({{ d.ed_ini }} a {{ d.ed_act }})</span>
+      <span class="chip">✦ N = {{ "{:,}".format(d.n_total).replace(",", ".") }} hogares</span>
+      <span class="chip">✦ Pesos constantes de {{ d.base_txt }}</span>
+      <span class="chip">✦ {{ fecha }}</span>
+    </div>
+  </div>
+
+  <div class="kpis">
+    {% for k in kpis %}
+    <div class="kpi">
+      <div class="kpi-etiqueta">{{ k.etiqueta }}</div>
+      <div class="kpi-valor">{{ k.valor }}</div>
+      {% if k.delta %}<div class="kpi-delta {{ k.delta.clase }}">{{ k.delta.flecha }} {{ k.delta.txt }}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <h2><span class="num">1</span>{{ sintesis.titulo }}</h2>
+  {% for p in sintesis.parrafos %}<p>{{ p | safe }}</p>{% endfor %}
+  <div class="hallazgos">
+    <div class="hallazgos-titulo">Hallazgos principales</div>
+    <ul>{% for h in sintesis.hallazgos %}<li>{{ h | safe }}</li>{% endfor %}</ul>
+  </div>
+</section>
+
+<!-- ============================ SECCIONES ============================ -->
+{% for s in secciones %}
+<section class="seccion">
+  <h2><span class="num">{{ loop.index + 1 }}</span>{{ s.titulo }}</h2>
+  {% for p in s.parrafos %}<p>{{ p | safe }}</p>{% endfor %}
+  <div class="grilla-graficos">
+  {% for g in s.graficos %}{% if g in graficos %}
+    <figure class="tarjeta-grafico">
+      {{ graficos[g].html | safe }}
+      <figcaption>{{ graficos[g].pie }} Fuente: EPRES – CeCRE.</figcaption>
+    </figure>
+  {% endif %}{% endfor %}
+  </div>
+</section>
+{% endfor %}
+
+<!-- ============================ ANEXO ============================ -->
+<section class="seccion salto">
+  <h2><span class="num">{{ secciones | length + 2 }}</span>Anexo estadístico</h2>
+  <h3>A.1 Indicadores por edición</h3>
+  <table class="tabla">
+    <thead><tr>{% for h in anexo.encabezados %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for f in anexo.filas %}<tr class="{{ 'actual' if f[0] == d.ed_act else '' }}">{% for c in f %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+  <p class="nota">Ingresos en pesos constantes de {{ d.base_txt }}. Medias y medianas ponderadas (PONDH; ingreso individual con PONDPGE).</p>
+
+  <h3>A.2 Precisión de las estimaciones (error estándar)</h3>
+  <table class="tabla">
+    <thead><tr>{% for h in anexo_errores.encabezados %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for f in anexo_errores.filas %}<tr class="{{ 'actual' if f[0] == d.ed_act else '' }}">{% for c in f %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+  <p class="nota">Un intervalo de confianza del 95% se obtiene, aproximadamente, como la estimación ± 1,96 × EE.</p>
+
+  {% if anexo_fuentes %}
+  <h3>A.3 Fuentes de ingreso por edición (% de hogares)</h3>
+  <table class="tabla compacta">
+    <thead><tr>{% for h in anexo_fuentes.encabezados %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for f in anexo_fuentes.filas %}<tr>{% for c in f %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+  {% if anexo_ajuste %}
+  <h3>A.4 Estrategias de ajuste y ayudas por edición (% de hogares)</h3>
+  <table class="tabla compacta">
+    <thead><tr>{% for h in anexo_ajuste.encabezados %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for f in anexo_ajuste.filas %}<tr>{% for c in f %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+</section>
+
+<section class="seccion">
+  <h2><span class="num">{{ secciones | length + 3 }}</span>{{ metodologia.titulo }}</h2>
+  {% for p in metodologia.parrafos %}<p class="metodo">{{ p | safe }}</p>{% endfor %}
+  <div class="pie-final">Informe generado automáticamente a partir de la base EPRES el {{ fecha }}. Centro Coordinador Regional de Estadística (CeCRE), Río Cuarto.</div>
+</section>
+</body>
+</html>
