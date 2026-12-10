@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import re
+import tempfile
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -28,7 +32,9 @@ from src.metricas_eda import (
     serie_por_dimension_edicion,
 )
 from src.procesamiento import procesar_base_epres
-from src.reporte_pdf import construir_secciones_informe_completo, generar_pdf_a4
+from src.informe.datos import construir_datos_informe
+from src.informe.narrativa import construir_narrativa
+from src.informe.render import construir_html, html_a_pdf
 
 st.set_page_config(
     page_title="Monitor Socioeconómico EPRES - CeCRE",
@@ -50,6 +56,12 @@ def _mostrar_grafico(fig, key: str, height: int = 390) -> None:
             "responsive": True,
         },
     )
+
+
+def _html_a_md(texto: str) -> str:
+    """Convierte el HTML mínimo de la narrativa (<b>, <sub>) a Markdown."""
+    texto = re.sub(r"</?b>", "**", texto)
+    return re.sub(r"</?sub>", "", texto)
 
 
 def _cajita_cecre(titulo: str, descripcion: str) -> None:
@@ -383,178 +395,74 @@ with tab_ind2:
     mostrar_tabla(df_cls, dec=2)
 
 with tab_inf:
-    st.subheader("Informe Técnico y Análisis Socioeconómico — EPRES (CeCRE)")
-    pdf_bytes = generar_pdf_a4(
-        resumen=resumen,
-        df_tab=df_tab,
-        df_fuentes=df_fuentes,
-        df_ajuste=df_ajuste,
-        df_gen=df_gen_tab,
-        df_edad=df_edad_tab,
-        df_cls=df_cls,
-        meta=meta,
-        df_dist=df_dist,
-        df_ing_gen=df_ing_gen,
-        df_ing_edad=df_ing_edad,
-        df_ing_gen_media=df_ing_gen_media,
-        df_ing_edad_media=df_ing_edad_media,
-    )
-    st.download_button(
-        label="⬇ Descargar informe técnico completo con gráficos (PDF A4)",
-        data=pdf_bytes,
-        file_name="Informe_Tecnico_Socioeconomico_EPRES_CeCRE.pdf",
-        mime="application/pdf",
+    st.subheader("Informe técnico automático — EPRES (CeCRE)")
+    st.caption(
+        "El texto del informe se redacta automáticamente con reglas fijas a partir de los datos, "
+        "con la misma estética y los mismos gráficos que este monitor."
     )
 
-    secciones_inf = construir_secciones_informe_completo(
-        resumen=resumen,
-        df_tab=df_tab,
-        df_fuentes=df_fuentes,
-        df_ajuste=df_ajuste,
-        df_gen=df_gen_tab,
-        df_edad=df_edad_tab,
-        df_cls=df_cls,
-        meta=meta,
-    )
-
-    with st.container(border=True):
-        st.markdown(
-            f"**CENTRO COORDINADOR REGIONAL DE ESTADÍSTICA (CeCRE) · CONSEJO ECONÓMICO Y SOCIAL DE RÍO CUARTO**\n\n"
-            f"*Período relevado: Ediciones {resumen['ed_anterior']} a {resumen['ed_actual']} "
-            f"(N = {fmt_num(resumen['n_total'], 0)} registros) · Base constante: {meta.get('base_monetaria', 'Octubre 2026')} · "
-            f"Vulnerabilidad (0–{ESCALA_VULNERABILIDAD}) · Solvencia (0–{ESCALA_SOLVENCIA})*"
-        )
-        st.divider()
-
-        for idx_sec, sec in enumerate(secciones_inf):
-            st.markdown(f"### {sec['titulo']}")
-            for p in sec["parrafos"]:
-                if p:
-                    st.write(p)
-            for b in sec["bullets"]:
-                st.markdown(f"- {b}")
-
-            if sec["tabla"] == "trayectoria":
-                mostrar_tabla(
-                    df_tab[
-                        [
-                            "Edicion_Cat",
-                            "Casos_N",
-                            "Vuln_Eco_Pond",
-                            "Sin_Vuln_Pct",
-                            "Vuln_Alta_Pct",
-                            "Solvencia_Pond",
-                            "Ing_Fam_Med_Pond",
-                            "Ing_Fam_Media_Pond",
-                        ]
-                    ],
-                    dec=2,
+    # 1) Último informe oficial generado por GitHub Actions (base completa, sin filtros)
+    ruta_ultimo = Path("informes") / "Informe_EPRES_ultimo.pdf"
+    col_a, col_b = st.columns(2)
+    with col_a:
+        with st.container(border=True):
+            st.markdown("**Informe oficial (base completa)**")
+            if ruta_ultimo.exists():
+                st.caption("Se genera solo cada vez que se sube una base nueva a `data/`.")
+                st.download_button(
+                    "⬇ Descargar último informe (PDF A4)",
+                    data=ruta_ultimo.read_bytes(),
+                    file_name=f"Informe_EPRES_{resumen['ed_actual']}.pdf",
+                    mime="application/pdf",
+                    key="dl_informe_oficial",
                 )
-            elif sec["tabla"] == "genero":
-                mostrar_tabla(
-                    df_gen_tab[
-                        [
-                            "s1p2_GeneroEnc",
-                            "Casos_N",
-                            "Vuln_Eco_Pond",
-                            "Solvencia_Pond",
-                            "Ing_Fam_Med_Pond",
-                            "Ing_Fam_Media_Pond",
-                            "Ing_Ind_Med_Pond",
-                            "Ing_Ind_Media_Pond",
-                        ]
-                    ],
-                    dec=2,
-                )
-            elif sec["tabla"] == "clase":
-                mostrar_tabla(df_cls, dec=2)
+            else:
+                st.info("Todavía no hay un informe generado en la carpeta `informes/` del repositorio.")
 
-            for idx_g, bloque_g in enumerate(sec.get("graficos", [])):
-                pref = f"inf_{idx_sec}_{idx_g}"
-                if bloque_g == "fuentes_ajuste":
-                    c1, c2 = st.columns(2)
-                    with c1:
-                        _mostrar_grafico(
-                            grafico_barras_horizontales(
-                                df_fuentes,
-                                "Principales Fuentes de Ingreso del Hogar (%)",
-                                PALETA["azul"],
-                            ),
-                            key=f"{pref}_fuentes",
-                            height=360,
-                        )
-                    with c2:
-                        _mostrar_grafico(
-                            grafico_barras_horizontales(
-                                df_ajuste,
-                                "Estrategias de Ajuste o Ayuda del Hogar (%)",
-                                PALETA["turquesa"],
-                            ),
-                            key=f"{pref}_ajuste",
-                            height=360,
-                        )
-                elif bloque_g == "evolucion_vuln_ing":
-                    c1, c2 = st.columns(2)
-                    with c1:
-                        _mostrar_grafico(grafico_evolucion_vulnerabilidad(df_tab), key=f"{pref}_ev_vuln", height=360)
-                    with c2:
-                        _mostrar_grafico(grafico_ingreso_real(df_tab), key=f"{pref}_ing_real", height=360)
-                elif bloque_g == "evolucion_solv_estratos":
-                    c1, c2 = st.columns(2)
-                    with c1:
-                        _mostrar_grafico(grafico_evolucion_solvencia(df_tab), key=f"{pref}_ev_solv", height=360)
-                    with c2:
-                        _mostrar_grafico(grafico_apilado_estratos(df_dist), key=f"{pref}_estratos", height=360)
-                elif bloque_g == "genero_edad":
-                    c1, c2 = st.columns(2)
-                    with c1:
-                        _mostrar_grafico(
-                            grafico_multiserie_dimension(df_ing_gen, "Mediana Ingreso Individual Real por Género ($)"),
-                            key=f"{pref}_ing_gen",
-                            height=360,
-                        )
-                    with c2:
-                        _mostrar_grafico(
-                            grafico_multiserie_dimension(df_ing_edad, "Mediana Ingreso Familiar Real por Tramo Etario ($)"),
-                            key=f"{pref}_ing_edad",
-                            height=360,
-                        )
-                    c3, c4 = st.columns(2)
-                    with c3:
-                        _mostrar_grafico(
-                            grafico_multiserie_dimension(df_ing_gen_media, "Media Ingreso Individual Real por Género ($)"),
-                            key=f"{pref}_ing_gen_m",
-                            height=360,
-                        )
-                    with c4:
-                        _mostrar_grafico(
-                            grafico_multiserie_dimension(df_ing_edad_media, "Media Ingreso Familiar Real por Tramo Etario ($)"),
-                            key=f"{pref}_ing_edad_m",
-                            height=360,
-                        )
-                elif bloque_g == "clase_social":
-                    c1, c2 = st.columns(2)
-                    with c1:
-                        _mostrar_grafico(
-                            grafico_por_clase(
-                                df_cls,
-                                "Vuln_Eco_Pond",
-                                f"Vulnerabilidad Media por Clase Autopercibida (0–{ESCALA_VULNERABILIDAD})",
-                                PALETA["azul"],
-                                y_max=max(2.2, float(df_cls["Vuln_Eco_Pond"].max() * 1.2)) if not df_cls.empty else 2.2,
-                            ),
-                            key=f"{pref}_cls_vuln",
-                            height=360,
-                        )
-                    with c2:
-                        _mostrar_grafico(
-                            grafico_por_clase(
-                                df_cls,
-                                "Solvencia_Pond",
-                                f"Solvencia Media por Clase Autopercibida (0–{ESCALA_SOLVENCIA})",
-                                PALETA["esmeralda"],
-                                y_max=max(float(ESCALA_SOLVENCIA), float(df_cls["Solvencia_Pond"].max() * 1.2)) if not df_cls.empty else float(ESCALA_SOLVENCIA),
-                            ),
-                            key=f"{pref}_cls_solv",
-                            height=360,
-                        )
+    # 2) Informe a medida con los filtros elegidos en la barra lateral
+    with col_b:
+        with st.container(border=True):
+            st.markdown("**Informe con los filtros actuales**")
+            st.caption("Usa las ediciones, tramos etarios y géneros seleccionados en la barra lateral.")
+            if st.button("Generar informe filtrado", key="btn_informe_filtrado"):
+                with st.spinner("Redactando el informe y dibujando los gráficos..."):
+                    html_inf = construir_html(df_filt, meta, titulo_extra="selección filtrada")
+                    try:
+                        with tempfile.TemporaryDirectory() as tmp_dir:
+                            pdf_path = html_a_pdf(html_inf, Path(tmp_dir) / "informe.pdf")
+                            st.session_state["informe_pdf"] = pdf_path.read_bytes()
+                        st.session_state.pop("informe_html", None)
+                    except Exception:
+                        # Sin Chrome en el servidor: se entrega el HTML, que se imprime a PDF desde el navegador.
+                        st.session_state["informe_html"] = html_inf.encode("utf-8")
+                        st.session_state.pop("informe_pdf", None)
+            if "informe_pdf" in st.session_state:
+                st.download_button(
+                    "⬇ Descargar informe filtrado (PDF A4)",
+                    data=st.session_state["informe_pdf"],
+                    file_name="Informe_EPRES_filtrado.pdf",
+                    mime="application/pdf",
+                    key="dl_informe_pdf",
+                )
+            elif "informe_html" in st.session_state:
+                st.download_button(
+                    "⬇ Descargar informe filtrado (HTML para imprimir)",
+                    data=st.session_state["informe_html"],
+                    file_name="Informe_EPRES_filtrado.html",
+                    mime="text/html",
+                    key="dl_informe_html",
+                )
+                st.caption("Abrilo en el navegador y usá Imprimir → Guardar como PDF (tamaño A4, con gráficos de fondo).")
+
+    # 3) Vista previa del texto, que se actualiza con los filtros
+    st.markdown("#### Vista previa del texto del informe")
+    try:
+        datos_inf = construir_datos_informe(df_filt, meta)
+        for sec in construir_narrativa(datos_inf):
+            with st.expander(sec["titulo"], expanded=sec["titulo"] == "Síntesis ejecutiva"):
+                for p in sec.get("parrafos", []):
+                    st.markdown(_html_a_md(p))
+                for h in sec.get("hallazgos", []):
+                    st.markdown("- " + _html_a_md(h))
+    except Exception as exc:
+        st.warning(f"No se pudo redactar la vista previa con esta selección: {exc}")
