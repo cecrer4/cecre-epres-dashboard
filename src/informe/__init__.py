@@ -1,1 +1,1 @@
-"""Informe automático EPRES: datos, redacción por reglas, gráficos y PDF."""
+"""Módulos del Monitor Socioeconómico EPRES CeCRE."""
