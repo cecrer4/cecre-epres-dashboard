@@ -32,7 +32,7 @@ from src.metricas_eda import (
     serie_por_dimension_edicion,
 )
 from src.procesamiento import procesar_base_epres
-from src.informe.datos import construir_datos_informe
+from src.informe.datos import construir_datos_informe, describir_filtros
 from src.informe.narrativa import construir_narrativa
 from src.informe.render import construir_html, html_a_pdf
 
@@ -155,8 +155,22 @@ if tramos_sel:
     df_filt = df_filt[df_filt["EdadEncIntervalo"].astype(str).isin(tramos_sel)]
 if generos_sel:
     df_filt = df_filt[df_filt["s1p2_GeneroEnc"].astype(str).isin(generos_sel)]
-if df_filt.empty:
+filtros_sin_resultado = df_filt.empty
+if filtros_sin_resultado:
     df_filt = df_proc.copy()
+
+# Filtros elegidos, para que el informe diga a qué subconjunto se refiere
+filtros_informe = None
+if not filtros_sin_resultado:
+    filtros_informe = describir_filtros(
+        {
+            "Ediciones": (ediciones_sel, ediciones_disp),
+            "Tramo etario": (tramos_sel, tramos_disp),
+            "Género": (generos_sel, generos_disp),
+        },
+        n_filtrado=len(df_filt),
+        n_total=len(df_proc),
+    )
 
 df_tab = construir_tabulado(df_filt, "Edicion_Cat", observed=True)
 df_dist = distribucion_niveles_por_edicion(df_filt, "Estrato_Solvencia")
@@ -424,9 +438,19 @@ with tab_inf:
         with st.container(border=True):
             st.markdown("**Informe con los filtros actuales**")
             st.caption("Usa las ediciones, tramos etarios y géneros seleccionados en la barra lateral.")
+            if filtros_sin_resultado:
+                st.warning("Los filtros elegidos no dejan casos: el informe se generaría con la base completa.")
+            elif filtros_informe and filtros_informe["hay_filtro"]:
+                st.markdown(
+                    "**Filtros aplicados:** "
+                    + " · ".join(f"{f['dimension']}: {f['texto']}" for f in filtros_informe["detalle"])
+                    + f" · **n = {filtros_informe['n_txt']}** de {filtros_informe['n_total_txt']} casos"
+                )
+            else:
+                st.caption("No hay filtros activos: el informe usa la base completa.")
             if st.button("Generar informe filtrado", key="btn_informe_filtrado"):
                 with st.spinner("Redactando el informe y dibujando los gráficos..."):
-                    html_inf = construir_html(df_filt, meta, titulo_extra="selección filtrada")
+                    html_inf = construir_html(df_filt, meta, filtros=filtros_informe)
                     try:
                         with tempfile.TemporaryDirectory() as tmp_dir:
                             pdf_path = html_a_pdf(html_inf, Path(tmp_dir) / "informe.pdf")
@@ -457,7 +481,7 @@ with tab_inf:
     # 3) Vista previa del texto, que se actualiza con los filtros
     st.markdown("#### Vista previa del texto del informe")
     try:
-        datos_inf = construir_datos_informe(df_filt, meta)
+        datos_inf = construir_datos_informe(df_filt, meta, filtros=filtros_informe)
         for sec in construir_narrativa(datos_inf):
             with st.expander(sec["titulo"], expanded=sec["titulo"] == "Síntesis ejecutiva"):
                 for p in sec.get("parrafos", []):
