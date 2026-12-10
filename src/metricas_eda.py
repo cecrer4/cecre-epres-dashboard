@@ -86,7 +86,10 @@ def construir_tabulado(df: pd.DataFrame, col_grupo: str = "Edicion_Cat", observe
         tot_p = pesos.sum() if pesos.sum() > 0 else 1.0
         vuln_s = pd.to_numeric(g["Vuln_Eco_Pond"], errors="coerce")
         pct_sin_vuln = float(pesos[vuln_s == 0].sum() / tot_p * 100.0)
-        pct_vuln_alta = float(pesos[vuln_s >= 3].sum() / tot_p * 100.0)
+        # Vulnerabilidad alta = 6 a 8 pts (mismo corte que las cajitas de la app y el informe PDF)
+        pct_vuln_baja = float(pesos[(vuln_s >= 1) & (vuln_s < 3)].sum() / tot_p * 100.0)
+        pct_vuln_media = float(pesos[(vuln_s >= 3) & (vuln_s < 6)].sum() / tot_p * 100.0)
+        pct_vuln_alta = float(pesos[vuln_s >= 6].sum() / tot_p * 100.0)
 
         filas.append(
             {
@@ -95,6 +98,8 @@ def construir_tabulado(df: pd.DataFrame, col_grupo: str = "Edicion_Cat", observe
                 "Hogares_Pond": float(tot_p),
                 "Vuln_Eco_Pond": _promedio_ponderado(g, "Vuln_Eco_Pond", "PONDH"),
                 "Sin_Vuln_Pct": pct_sin_vuln,
+                "Vuln_Baja_Pct": pct_vuln_baja,
+                "Vuln_Media_Pct": pct_vuln_media,
                 "Vuln_Alta_Pct": pct_vuln_alta,
                 "Solvencia_Pond": _promedio_ponderado(g, "Solvencia_Pond", "PONDH"),
                 "Ing_Fam_Med_Pond": _mediana_ponderada(g["Ing_Fam_Real"], pesos),

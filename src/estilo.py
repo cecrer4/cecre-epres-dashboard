@@ -5,7 +5,7 @@ import re
 import pandas as pd
 import streamlit as st
 
-from src.config import ESCALA_SOLVENCIA, ESCALA_VULNERABILIDAD, PALETA
+from src.config import ESCALA_SOLVENCIA, ESCALA_VULNERABILIDAD, ORDEN_EDICIONES, PALETA
 
 TEXTO = "#0F172A"
 TEXTO_SUAVE = "#64748B"
@@ -17,7 +17,15 @@ RENOMBRES = {
     "EdadEncIntervalo": "Tramo etario",
     "s1p2_GeneroEnc": "Género",
     "Hogares_Pond": "Hogares ponderados",
-    "Ing_Fam_Med_Pond": "Ing. familiar mediano real ($)",
+    "Casos_N": "Casos",
+    "Ing_Fam_Med_Pond": "Ing. familiar mediano real",
+    "Ing_Fam_Media_Pond": "Ing. familiar Medio ponderado",
+    "Ing_Ind_Med_Pond": "Ing. individual Mediano ponderado",
+    "Ing_Ind_Media_Pond": "Ing. individual Medio ponderado",
+    "Sin_Vuln_Pct": "Sin vulnerabilidad (%)",
+    "Vuln_Baja_Pct": "Vulnerabilidad baja (%)",
+    "Vuln_Media_Pct": "Vulnerabilidad intermedia (%)",
+    "Vuln_Alta_Pct": "Vulnerabilidad Alta (%)",
     "Vuln_Eco_Pond": f"Vulnerabilidad (0–{ESCALA_VULNERABILIDAD})",
     "Solvencia_Pond": f"Solvencia (0–{ESCALA_SOLVENCIA})",
 }
@@ -48,7 +56,14 @@ def niveles_ordenados(serie: pd.Series) -> list[str]:
 
 def fmt_df(df: pd.DataFrame, dec: int = 2):
     d = df.copy()
+    if "Edicion_Cat" in d.columns:  # orden cronológico de ediciones (A-24, B-24, ...)
+        pos = {e: i for i, e in enumerate(ORDEN_EDICIONES)}
+        d = d.sort_values(
+            "Edicion_Cat", kind="stable",
+            key=lambda s: s.astype(str).map(lambda e: pos.get(e, len(pos))),
+        )
     numericas = [c for c in d.columns if pd.api.types.is_numeric_dtype(d[c])]
+    formatos = {}
     for c in numericas:
         s = d[c]
         if pd.api.types.is_integer_dtype(s):
@@ -56,10 +71,12 @@ def fmt_df(df: pd.DataFrame, dec: int = 2):
         else:
             med = s.abs().median()
             n = 0 if (pd.notna(med) and med >= 1000) else dec
-        d[c] = s.map(lambda v, n=n: fmt_num(v, n))
+        formatos[RENOMBRES.get(c, c)] = lambda v, n=n: fmt_num(v, n)
     d = d.rename(columns=RENOMBRES)
     nums_ren = [RENOMBRES.get(c, c) for c in numericas]
-    return d.style.set_properties(subset=nums_ren, **{"text-align": "right"})
+    # Los valores siguen siendo números (solo cambia cómo se muestran), así que
+    # al ordenar haciendo clic en un encabezado se ordena numéricamente y no como texto.
+    return d.style.format(formatos).set_properties(subset=nums_ren, **{"text-align": "right"})
 
 
 def mostrar_tabla(df: pd.DataFrame, dec: int = 2) -> None:
