@@ -209,6 +209,13 @@ def seccion_sintesis(d: dict) -> dict:
             f"({d['ediciones'][0]}{f' a {ep}' if n_prev > 1 else ''}; {num(d['n_total'])} casos en total)"
         )
     intro += f". Los ingresos se expresan en pesos constantes de {d['base_txt']}, deflactados con el {d['fuente_ipc']}."
+    f = d.get("filtros")
+    if f:
+        intro += (
+            f" <b>Atención: este informe corresponde a una selección filtrada de la base</b> ({f['resumen']}; "
+            f"n = {f['n_txt']} de {f['n_total_txt']} casos, {pct(f['pct'])} del total). Todas las cifras, comparaciones "
+            f"y conclusiones se refieren a ese subconjunto y no a la totalidad de los hogares relevados."
+        )
 
     hallazgos = []
     if ep:
@@ -505,8 +512,19 @@ def seccion_metodologia(d: dict) -> dict:
         f"{r.Edicion_Cat}: {num(r.Casos_N)}" + (f" ({d['campo'][r.Edicion_Cat]})" if d["campo"].get(r.Edicion_Cat) else "")
         for r in tab.itertuples()
     )
-    pars = [
-        f"<b>Muestra.</b> La base consolidada reúne {num(d['n_total'])} registros distribuidos en {len(d['ediciones'])} {'edición' if len(d['ediciones']) == 1 else 'ediciones'} "
+    pars = []
+    f = d.get("filtros")
+    if f:
+        lineas = "; ".join(f"{x['dimension'].lower()}: {x['texto']}" for x in f["detalle"])
+        pars.append(
+            f"<b>Filtros aplicados.</b> Las estimaciones se calcularon sobre el subconjunto que cumple los siguientes criterios: "
+            f"{lineas}. El subconjunto reúne {f['n_txt']} de los {f['n_total_txt']} registros de la base ({pct(f['pct'])}). "
+            f"Los ponderadores no se recalibran al filtrar, por lo que los resultados describen a los hogares de ese "
+            f"subconjunto y no deben leerse como representativos del total de la población. Con menos casos, los errores "
+            f"estándar aumentan y más variaciones quedan dentro del margen de error muestral."
+        )
+    pars += [
+        f"<b>Muestra.</b> La base{' filtrada' if f else ' consolidada'} reúne {num(d['n_total'])} registros distribuidos en {len(d['ediciones'])} {'edición' if len(d['ediciones']) == 1 else 'ediciones'} "
         f"({detalle}). Las estimaciones de hogar usan el ponderador PONDH y las de ingreso individual, el ponderador PONDPGE.",
         f"<b>Ingresos.</b> Los ingresos declarados por tramo se imputan al punto medio del intervalo y se deflactan al mes de "
         f"relevamiento de cada edición con el {d['fuente_ipc']}. Se expresan en pesos constantes de {d['base_txt']}.",

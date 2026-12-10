@@ -12,6 +12,9 @@
 }
 {% endif %}
 {{ css | safe }}
+{% if filtros %}
+@page { @bottom-left { content: "Monitor Socioeconómico EPRES · CeCRE · Selección filtrada (n = {{ filtros.n_txt }})"; } }
+{% endif %}
 </style>
 {% if plotlyjs %}<script>{{ plotlyjs | safe }}</script>{% endif %}
 </head>
@@ -29,8 +32,22 @@
       <span class="chip">✦ N = {{ "{:,}".format(d.n_total).replace(",", ".") }} hogares</span>
       <span class="chip">✦ Pesos constantes de {{ d.base_txt }}</span>
       <span class="chip">✦ {{ fecha }}</span>
+      {% if filtros %}<span class="chip chip-filtro">⚑ Selección filtrada · n = {{ filtros.n_txt }}</span>{% endif %}
     </div>
   </div>
+
+  {% if filtros %}
+  <div class="caja-filtros">
+    <div class="caja-filtros-titulo">⚑ Informe sobre una selección filtrada de la base</div>
+    <table>
+      {% for f in filtros.detalle %}
+      <tr class="{{ 'activo' if f.filtra else '' }}"><th>{{ f.dimension }}</th><td>{{ f.texto }}</td></tr>
+      {% endfor %}
+      <tr class="activo"><th>Casos resultantes</th><td>n = {{ filtros.n_txt }} de {{ filtros.n_total_txt }} ({{ "%.1f"|format(filtros.pct)|replace(".", ",") }}% de la base)</td></tr>
+    </table>
+    <div class="caja-filtros-nota">Todas las cifras, gráficos y textos de este informe se refieren a este subconjunto.</div>
+  </div>
+  {% endif %}
 
   <div class="kpis">
     {% for k in kpis %}
@@ -54,6 +71,7 @@
 {% for s in secciones %}
 <section class="seccion">
   <h2><span class="num">{{ loop.index + 1 }}</span>{{ s.titulo }}</h2>
+  {% if filtros %}<div class="franja-filtro">⚑ Selección filtrada: {{ filtros.resumen }} · n = {{ filtros.n_txt }}</div>{% endif %}
   {% for p in s.parrafos %}<p>{{ p | safe }}</p>{% endfor %}
   <div class="grilla-graficos">
   {% for g in s.graficos %}{% if g in graficos %}
@@ -69,6 +87,7 @@
 <!-- ============================ ANEXO ============================ -->
 <section class="seccion salto">
   <h2><span class="num">{{ secciones | length + 2 }}</span>Anexo estadístico</h2>
+  {% if filtros %}<div class="franja-filtro">⚑ Selección filtrada: {{ filtros.resumen }} · n = {{ filtros.n_txt }}</div>{% endif %}
   <h3>A.1 Indicadores por edición</h3>
   <table class="tabla">
     <thead><tr>{% for h in anexo.encabezados %}<th>{{ h }}</th>{% endfor %}</tr></thead>

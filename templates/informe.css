@@ -134,3 +134,21 @@ figcaption { font-size: 7.2pt; color: #64748B; margin-top: 3px; }
   position: fixed; top: 45%; left: 0; right: 0; text-align: center; transform: rotate(-28deg);
   font-size: 34pt; font-weight: 800; color: rgba(194, 65, 12, 0.12); z-index: 9999; pointer-events: none;
 }
+
+/* ---------- Informe filtrado ---------- */
+.chip-filtro { background: rgba(255, 255, 255, 0.95); color: __AZUL__; border-color: #fff; font-weight: 800; }
+.caja-filtros {
+  border: 1.5px solid #F59E0B; background: #FFFBEB; border-radius: 12px;
+  padding: 8px 12px 7px 12px; margin: 0 0 12px 0; break-inside: avoid;
+}
+.caja-filtros-titulo { font-size: 8pt; font-weight: 800; color: #92400E; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+.caja-filtros table { border-collapse: collapse; font-size: 8.4pt; width: 100%; }
+.caja-filtros th { text-align: left; font-weight: 700; color: #64748B; padding: 1px 10px 1px 0; width: 30%; }
+.caja-filtros td { padding: 1px 0; color: #64748B; }
+.caja-filtros tr.activo th, .caja-filtros tr.activo td { color: #0F172A; }
+.caja-filtros tr.activo td { font-weight: 700; }
+.caja-filtros-nota { font-size: 7.4pt; color: #92400E; margin-top: 4px; }
+.franja-filtro {
+  font-size: 7.4pt; font-weight: 600; color: #92400E; background: #FFFBEB; border-left: 3px solid #F59E0B;
+  padding: 3px 8px; border-radius: 4px; margin: -2px 0 8px 0;
+}

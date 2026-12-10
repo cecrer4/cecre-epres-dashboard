@@ -8,6 +8,8 @@ ruido muestral (n ≈ 300 casos por edición).
 """
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 
@@ -184,7 +186,58 @@ def _base_legible(meta: dict) -> str:
     return str(meta.get("base_monetaria", "")).split(" (")[0]
 
 
-def construir_datos_informe(df: pd.DataFrame, meta: dict | None = None) -> dict:
+def _clave_tramo(t: str) -> float:
+    m = re.match(r"\s*(\d+)", str(t))
+    return float(m.group(1)) if m else float("inf")
+
+
+def _texto_tramos(sel: list[str], disponibles: list[str]) -> str:
+    """'15 a 19', '20 a 24', '25 a 29' -> 'de 15 a 29 años (3 tramos)' si son contiguos."""
+    orden = sorted(disponibles, key=_clave_tramo)
+    idx = sorted(orden.index(t) for t in sel if t in orden)
+    if idx and idx == list(range(idx[0], idx[-1] + 1)) and len(idx) > 1:
+        desde = re.match(r"\s*(\d+)", orden[idx[0]])
+        hasta = re.findall(r"(\d+)", orden[idx[-1]])
+        if desde and hasta:
+            return f"de {desde.group(1)} a {hasta[-1]} años ({len(idx)} tramos)"
+    return ", ".join(sorted(sel, key=_clave_tramo)) + (" años" if sel else "")
+
+
+def describir_filtros(selecciones: dict, n_filtrado: int, n_total: int) -> dict:
+    """
+    selecciones = {"Ediciones": (elegidas, disponibles), "Tramo etario": (...), "Género": (...)}
+    Una selección vacía o completa equivale a "sin filtro" en esa dimensión (igual que en la app).
+    """
+    detalle, hay_filtro = [], False
+    for dim, (sel, disp) in selecciones.items():
+        sel, disp = [str(x) for x in (sel or [])], [str(x) for x in (disp or [])]
+        filtra = bool(sel) and set(sel) != set(disp)
+        hay_filtro |= filtra
+        if not filtra:
+            texto = "todas" if dim != "Tramo etario" else "todos los tramos"
+            if dim == "Género":
+                texto = "todos"
+        elif dim == "Tramo etario":
+            texto = _texto_tramos(sel, disp)
+        elif dim == "Ediciones":
+            texto = ", ".join(x for x in disp if x in sel)
+        else:
+            texto = ", ".join(sel)
+        detalle.append({"dimension": dim, "texto": texto, "filtra": filtra})
+    num = lambda x: f"{x:,}".replace(",", ".")
+    return {
+        "hay_filtro": hay_filtro,
+        "detalle": detalle,
+        "n": int(n_filtrado),
+        "n_total": int(n_total),
+        "n_txt": num(int(n_filtrado)),
+        "n_total_txt": num(int(n_total)),
+        "pct": 100.0 * n_filtrado / n_total if n_total else float("nan"),
+        "resumen": "; ".join(f"{f['dimension'].lower()}: {f['texto']}" for f in detalle if f["filtra"]),
+    }
+
+
+def construir_datos_informe(df: pd.DataFrame, meta: dict | None = None, filtros: dict | None = None) -> dict:
     """Arma el paquete de datos que consumen la narrativa, los gráficos y la plantilla."""
     meta = meta or {}
     df = df.copy()
@@ -206,6 +259,7 @@ def construir_datos_informe(df: pd.DataFrame, meta: dict | None = None) -> dict:
     sub_prev = df[df["Edicion_Cat"].astype(str) == ed_prev] if ed_prev else df.iloc[0:0]
 
     datos = {
+        "filtros": filtros if filtros and filtros.get("hay_filtro") else None,
         "ediciones": ediciones,
         "ed_act": ed_act,
         "ed_prev": ed_prev,

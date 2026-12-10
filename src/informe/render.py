@@ -95,9 +95,17 @@ def _tabla_errores(d: dict) -> dict:
     }
 
 
-def construir_html(df_proc: pd.DataFrame, meta: dict | None = None, titulo_extra: str = "", marca_agua: str = "") -> str:
-    """HTML completo y autocontenido del informe."""
-    d = construir_datos_informe(df_proc, meta)
+def construir_html(
+    df_proc: pd.DataFrame,
+    meta: dict | None = None,
+    titulo_extra: str = "",
+    marca_agua: str = "",
+    filtros: dict | None = None,
+) -> str:
+    """HTML completo y autocontenido del informe. `filtros` sale de datos.describir_filtros()."""
+    d = construir_datos_informe(df_proc, meta, filtros=filtros)
+    if d["filtros"] and not titulo_extra:
+        titulo_extra = "selección filtrada"
     secciones = construir_narrativa(d)
     figs = figuras_informe(df_proc, d)
 
@@ -124,6 +132,7 @@ def construir_html(df_proc: pd.DataFrame, meta: dict | None = None, titulo_extra
         fuente_b64=_fuente_base64(),
         plotlyjs=plotlyjs,
         d=d,
+        filtros=d["filtros"],
         titulo_extra=titulo_extra,
         marca_agua=marca_agua,
         fecha=f"{hoy.day} de {MESES[hoy.month - 1]} de {hoy.year}",
