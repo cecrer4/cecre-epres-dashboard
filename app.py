@@ -228,7 +228,7 @@ with tab_ind1:
 
     v1, v2, v3, v4, v5 = st.columns(5)
     with v1:
-        st.metric(f"Vulnerabilidad media actual (0–{ESCALA_VULNERABILIDAD})", fmt_num(resumen["vuln_actual"], dec=2))
+        st.metric(f"Vulnerabilidad media actual", fmt_num(resumen["vuln_actual"], dec=2))
     with v2:
         st.metric("Sin vulnerabilidad (0 pts)", fmt_pct(resumen["sin_vuln_actual"], dec=1))
     with v3:
