@@ -301,6 +301,8 @@ with tab_ind1:
                 "Casos_N",
                 "Vuln_Eco_Pond",
                 "Sin_Vuln_Pct",
+                "Vuln_Baja_Pct",
+                "Vuln_Media_Pct",
                 "Vuln_Alta_Pct",
                 "Ing_Fam_Med_Pond",
                 "Ing_Fam_Media_Pond",
