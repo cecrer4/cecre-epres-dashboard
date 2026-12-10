@@ -228,16 +228,16 @@ with tab_ind1:
 
     v1, v2, v3, v4, v5 = st.columns(5)
     with v1:
-        st.metric(f"Vulnerabilidad media actual", fmt_num(resumen["vuln_actual"], dec=2))
+        st.metric("Vulnerabilidad media actual", fmt_num(resumen["vuln_actual"], dec=2), help=f"Escala de 0 a {ESCALA_VULNERABILIDAD} puntos.")
     with v2:
-        st.metric("Sin vulnerabilidad (0 pts)", fmt_pct(resumen["sin_vuln_actual"], dec=1))
+        st.metric("Sin vulnerabilidad", fmt_pct(resumen["sin_vuln_actual"], dec=1), help="Hogares con 0 puntos.")
     with v3:
         st.metric("Ing. familiar mediano real", fmt_num(resumen["ing_fam_actual"], dec=0, prefix="$"))
     with v4:
         st.metric("Ing. familiar medio real", fmt_num(resumen["ing_fam_media_actual"], dec=0, prefix="$"))
     with v5:
         st.metric(
-            "Ing. per cápita medio real",
+            "Ing. del hogar per cápita promedio",
             fmt_num(ing_pc_prom, dec=0, prefix="$") if ing_pc_prom is not None else "N/D",
         )
 
@@ -344,7 +344,7 @@ with tab_ind2:
 
     s1, s2, s3, s4 = st.columns(4)
     with s1:
-        st.metric(f"Solvencia media actual (0–{ESCALA_SOLVENCIA})", fmt_num(resumen["solv_actual"], dec=2))
+        st.metric("Solvencia media actual", fmt_num(resumen["solv_actual"], dec=2), help=f"Escala de 0 a {ESCALA_SOLVENCIA} puntos.")
     with s2:
         st.metric("Solvencia media + alta", fmt_pct(resumen["pct_media_alta"], dec=1))
     with s3:
